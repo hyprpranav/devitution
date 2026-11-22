@@ -5,6 +5,7 @@ import { useLanguage } from '../../i18n/LanguageContext';
 import { PDFUtils } from '../../utils/pdfGenerator';
 import { StudentIDCard } from '../common/StudentIDCard';
 import { ProgressReportCard } from '../common/ProgressReportCard';
+import { PhotoUploadInput } from '../common/PhotoUploadInput';
 import {
   UserPlus,
   Search,
@@ -439,17 +440,13 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
                   />
                 </div>
 
-                {/* 3. Photo URL */}
-                <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Profile Photo URL
-                  </label>
-                  <input
-                    type="url"
+                {/* 3. Photo Upload / Camera (Optional) */}
+                <div className="sm:col-span-2">
+                  <PhotoUploadInput
                     value={formData.photo}
-                    onChange={(e) => setFormData({ ...formData, photo: e.target.value })}
-                    placeholder="https://..."
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-indigo-500"
+                    onChange={(url) => setFormData({ ...formData, photo: url })}
+                    label="Student Profile Picture"
+                    subLabel="(Optional — upload from gallery or take picture with camera)"
                   />
                 </div>
 

@@ -252,3 +252,25 @@ export interface AuditLog {
   timestamp: string;
   details?: string;
 }
+
+export interface RegistrationRequest {
+  id: string;
+  type: 'student' | 'teacher';
+  name: string;
+  email: string;
+  phone: string;
+  password?: string;
+  studyingClass?: string;
+  schoolName?: string;
+  parentName?: string;
+  parentContact?: string;
+  tuitionBatch?: string;
+  enrolledSubjects?: string[];
+  qualifications?: string;
+  subjectsTaught?: string[];
+  photo?: string;
+  residentialAddress?: string;
+  status: 'pending' | 'approved' | 'rejected';
+  requestedAt: string;
+  adminNotes?: string;
+}

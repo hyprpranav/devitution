@@ -5,6 +5,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import { Navbar } from './components/layout/Navbar';
 import { Sidebar, ActiveTab } from './components/layout/Sidebar';
 import { LoginView } from './components/auth/LoginView';
+import { LandingPage } from './components/landing/LandingPage';
 import { ChangePasswordModal } from './components/common/ChangePasswordModal';
 import { NotificationDrawer } from './components/common/NotificationDrawer';
 import { StudentIDCard } from './components/common/StudentIDCard';
@@ -49,9 +50,9 @@ const MainApp: React.FC = () => {
   const [isIdCardOpen, setIsIdCardOpen] = useState(false);
   const [prefilledTestQuestions, setPrefilledTestQuestions] = useState<Question[]>([]);
 
-  // When not logged in, show Login Screen
+  // When not logged in, show attractive Academy Landing Page with Sign In / Sign Up
   if (!user) {
-    return <LoginView />;
+    return <LandingPage />;
   }
 
   // Linked student if role is student

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { TeacherProfile } from '../../types';
 import { DataService } from '../../services/dataService';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { PhotoUploadInput } from '../common/PhotoUploadInput';
 import {
   UserPlus,
   BookOpen,
@@ -292,15 +293,12 @@ export const TeacherManager: React.FC = () => {
                 </div>
               </div>
 
-              <div>
-                <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Profile Photo URL
-                </label>
-                <input
-                  type="url"
+              <div className="sm:col-span-2">
+                <PhotoUploadInput
                   value={formData.photo}
-                  onChange={(e) => setFormData({ ...formData, photo: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-indigo-500"
+                  onChange={(url) => setFormData({ ...formData, photo: url })}
+                  label="Faculty Profile Picture"
+                  subLabel="(Optional — upload file or snap picture)"
                 />
               </div>
 

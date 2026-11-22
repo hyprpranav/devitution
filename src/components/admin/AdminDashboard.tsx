@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { DataService } from '../../services/dataService';
 import { ActiveTab } from '../layout/Sidebar';
+import { RegistrationRequest } from '../../types';
 import {
   Users,
   UserCheck,
@@ -16,6 +17,13 @@ import {
   CheckCircle2,
   AlertCircle,
   IdCard,
+  UserX,
+  Check,
+  X,
+  Mail,
+  Phone,
+  School,
+  Sparkles,
 } from 'lucide-react';
 
 interface AdminDashboardProps {
@@ -30,6 +38,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onOpenAddTeacher,
 }) => {
   const { t, language } = useLanguage();
+
+  const [requests, setRequests] = useState<RegistrationRequest[]>(() => DataService.getRegistrationRequests());
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+
+  const pendingRequests = requests.filter((r) => r.status === 'pending');
+
+  const handleApproveRequest = (id: string) => {
+    const res = DataService.approveRegistrationRequest(id);
+    if (res.success) {
+      setActionNotice(res.message);
+      setRequests(DataService.getRegistrationRequests());
+      setTimeout(() => setActionNotice(null), 5000);
+    }
+  };
+
+  const handleRejectRequest = (id: string) => {
+    if (window.confirm('Reject this admission/staff registration request?')) {
+      DataService.rejectRegistrationRequest(id);
+      setRequests(DataService.getRegistrationRequests());
+      setActionNotice('Registration request has been rejected.');
+      setTimeout(() => setActionNotice(null), 4000);
+    }
+  };
 
   const students = DataService.getStudents();
   const teachers = DataService.getTeachers();
@@ -177,6 +208,140 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           );
         })}
+      </div>
+
+      {/* Notice Toast */}
+      {actionNotice && (
+        <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 rounded-2xl flex items-center justify-between text-xs font-semibold text-emerald-800 dark:text-emerald-300 animate-fade-in shadow-xs">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span>{actionNotice}</span>
+          </div>
+          <button onClick={() => setActionNotice(null)} className="text-slate-400 hover:text-slate-600">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* 2. ADMISSION & STAFF REGISTRATION APPROVAL QUEUE */}
+      <div className="p-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 rounded-xl">
+              <UserPlus className="w-4 h-4" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="font-bold text-slate-900 dark:text-white text-sm">
+                  {language === 'ta' ? 'மாணவர் மற்றும் ஆசிரியர் சேர்க்கை கோரிக்கைகள்' : 'Admission & Faculty Approval Queue'}
+                </h3>
+                {pendingRequests.length > 0 && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white animate-pulse">
+                    {pendingRequests.length} Pending
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Self-service requests submitted by students &amp; teachers via the landing page waiting for your approval.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={onOpenAddStudent}
+              className="flex items-center gap-1 px-3 py-1.5 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 text-xs font-semibold rounded-xl transition-colors"
+            >
+              <PlusCircle className="w-3.5 h-3.5" />
+              <span>Direct Add Student</span>
+            </button>
+            <button
+              onClick={onOpenAddTeacher}
+              className="flex items-center gap-1 px-3 py-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 text-xs font-semibold rounded-xl transition-colors"
+            >
+              <PlusCircle className="w-3.5 h-3.5" />
+              <span>Direct Add Staff</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Requests List */}
+        {pendingRequests.length > 0 ? (
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {pendingRequests.map((req) => (
+              <div
+                key={req.id}
+                className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-slate-100 dark:bg-slate-800 overflow-hidden border border-slate-200 dark:border-slate-700 shrink-0 flex items-center justify-center">
+                    {req.photo ? (
+                      <img src={req.photo} alt={req.name} className="w-full h-full object-cover" />
+                    ) : (
+                      <span className="font-bold text-slate-400">
+                        {req.name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()}
+                      </span>
+                    )}
+                  </div>
+
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-slate-900 dark:text-white text-sm">
+                        {req.name}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                          req.type === 'student'
+                            ? 'bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300'
+                            : 'bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300'
+                        }`}
+                      >
+                        {req.type === 'student' ? req.studyingClass || 'Student' : 'Staff Applicant'}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                      {req.schoolName && <span>School: {req.schoolName}</span>}
+                      {req.parentName && <span>Parent: {req.parentName}</span>}
+                      {req.phone && <span>Phone: {req.phone}</span>}
+                      {req.email && <span>Email: {req.email}</span>}
+                      {req.qualifications && <span>Specialization: {req.qualifications}</span>}
+                      <span>Requested: {new Date(req.requestedAt).toLocaleDateString()}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                  <button
+                    onClick={() => handleRejectRequest(req.id)}
+                    className="flex items-center gap-1 px-3 py-1.5 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl text-xs font-semibold transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Reject</span>
+                  </button>
+
+                  <button
+                    onClick={() => handleApproveRequest(req.id)}
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-xs transition-colors"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Approve &amp; Enrol</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="py-6 text-center text-xs text-slate-400 space-y-1">
+            <CheckCircle2 className="w-6 h-6 text-emerald-500 mx-auto" />
+            <p className="font-semibold text-slate-600 dark:text-slate-300">
+              No pending admission requests at this time
+            </p>
+            <p className="text-[11px]">
+              When students or prospective staff apply on the landing page, their requests will appear here for one-click approval.
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Detailed Section: Attendance Today & Upcoming Exams */}

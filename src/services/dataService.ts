@@ -13,6 +13,7 @@ import {
   NotificationItem,
   User,
   AuditLog,
+  RegistrationRequest,
 } from '../types';
 
 import {
@@ -68,6 +69,7 @@ const STORAGE_KEYS = {
   AUDIT_LOGS: 'devitution_audit_logs',
   SETTINGS: 'devitution_settings',
   PASSWORDS: 'devitution_passwords',
+  REGISTRATION_REQUESTS: 'devitution_registration_requests',
 };
 
 function getStorageItem<T>(key: string, fallback: T): T {
@@ -498,5 +500,112 @@ export const DataService = {
   getSettings: (): CentreSettings => getStorageItem(STORAGE_KEYS.SETTINGS, DEFAULT_SETTINGS),
   saveSettings: (settings: CentreSettings) => {
     setStorageItem(STORAGE_KEYS.SETTINGS, settings);
+  },
+
+  // Registration & Admission Requests (Self-Service with Admin Approval)
+  getRegistrationRequests: (): RegistrationRequest[] =>
+    getStorageItem(STORAGE_KEYS.REGISTRATION_REQUESTS, []),
+
+  saveRegistrationRequest: (req: RegistrationRequest) => {
+    const list = DataService.getRegistrationRequests();
+    const idx = list.findIndex((r) => r.id === req.id);
+    if (idx >= 0) list[idx] = req;
+    else list.unshift(req);
+    setStorageItem(STORAGE_KEYS.REGISTRATION_REQUESTS, list);
+    DataService.logActivity('System', 'Registration Request Submitted', `${req.name} (${req.type})`);
+  },
+
+  deleteRegistrationRequest: (id: string) => {
+    const list = DataService.getRegistrationRequests().filter((r) => r.id !== id);
+    setStorageItem(STORAGE_KEYS.REGISTRATION_REQUESTS, list);
+  },
+
+  rejectRegistrationRequest: (id: string, notes?: string) => {
+    const list = DataService.getRegistrationRequests().map((r) => {
+      if (r.id === id) {
+        return { ...r, status: 'rejected' as const, adminNotes: notes || 'Application rejected by administration.' };
+      }
+      return r;
+    });
+    setStorageItem(STORAGE_KEYS.REGISTRATION_REQUESTS, list);
+    DataService.logActivity('Admin', 'Registration Rejected', `Request ${id}`);
+  },
+
+  approveRegistrationRequest: (id: string): { success: boolean; message: string; recordId?: string } => {
+    const list = DataService.getRegistrationRequests();
+    const req = list.find((r) => r.id === id);
+    if (!req) return { success: false, message: 'Request not found' };
+
+    if (req.type === 'student') {
+      const studentCount = DataService.getStudents().length + 1;
+      const studentId = `DEV-${new Date().getFullYear()}-${String(studentCount).padStart(3, '0')}`;
+
+      const newStudent: StudentProfile = {
+        id: 'std-' + Date.now(),
+        studentId,
+        name: req.name,
+        photo: req.photo || '',
+        dob: '2010-01-01',
+        gender: 'Male',
+        parentName: req.parentName || 'Parent / Guardian',
+        parentContact: req.parentContact || req.phone,
+        studentContact: req.phone,
+        email: req.email.toLowerCase().trim(),
+        residentialAddress: req.residentialAddress || 'Tuition Academy Catchment Area',
+        schoolName: req.schoolName || 'Partner High School',
+        studyingClass: req.studyingClass || 'Class 10',
+        academicYear: '2026-2027',
+        tuitionBatch: req.tuitionBatch || 'Morning Batch A',
+        enrolledSubjects: req.enrolledSubjects || ['Science (Physics, Chem, Bio)', 'Mathematics'],
+        admissionDate: new Date().toISOString().split('T')[0],
+        upcomingExamDates: [{ examName: 'Mid-Term Assessment', date: '2026-12-15' }],
+        isActive: true,
+      };
+
+      DataService.saveStudent(newStudent);
+      if (req.password) {
+        DataService.setPassword(newStudent.email, req.password);
+        DataService.setPassword(newStudent.studentId, req.password);
+      } else {
+        DataService.setPassword(newStudent.email, 'Student@123');
+        DataService.setPassword(newStudent.studentId, 'Student@123');
+      }
+
+      // Mark approved
+      req.status = 'approved';
+      setStorageItem(STORAGE_KEYS.REGISTRATION_REQUESTS, list);
+      DataService.logActivity('Admin', 'Approved Student Admission', `${req.name} (${studentId})`);
+      return { success: true, message: `Approved! Assigned Student ID: ${studentId}`, recordId: studentId };
+    } else {
+      // Teacher approval
+      const teacherCount = DataService.getTeachers().length + 1;
+      const teacherId = `TCH-${String(teacherCount).padStart(3, '0')}`;
+
+      const newTeacher: TeacherProfile = {
+        id: 'tch-' + Date.now(),
+        teacherId,
+        name: req.name,
+        email: req.email.toLowerCase().trim(),
+        phone: req.phone,
+        photo: req.photo || '',
+        subjectsTaught: req.subjectsTaught || ['Science', 'Mathematics'],
+        assignedBatches: [req.tuitionBatch || 'Morning Batch A'],
+        qualifications: req.qualifications || 'B.Sc, B.Ed Faculty Mentor',
+        joinedDate: new Date().toISOString().split('T')[0],
+        isActive: true,
+      };
+
+      DataService.saveTeacher(newTeacher);
+      if (req.password) {
+        DataService.setPassword(newTeacher.email, req.password);
+      } else {
+        DataService.setPassword(newTeacher.email, 'Teacher@123');
+      }
+
+      req.status = 'approved';
+      setStorageItem(STORAGE_KEYS.REGISTRATION_REQUESTS, list);
+      DataService.logActivity('Admin', 'Approved Staff Appointment', `${req.name} (${teacherId})`);
+      return { success: true, message: `Approved! Assigned Staff ID: ${teacherId}`, recordId: teacherId };
+    }
   },
 };
