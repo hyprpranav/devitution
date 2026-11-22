@@ -7,6 +7,7 @@ interface AuthContextType {
   role: UserRole;
   isAuthenticated: boolean;
   login: (email: string, password?: string) => Promise<{ success: boolean; message?: string }>;
+  registerAdmin: (email: string, password: string, name?: string) => Promise<User>;
   switchRole: (role: UserRole) => void;
   logout: () => void;
   updatePassword: (newPassword: string) => Promise<boolean>;
@@ -20,9 +21,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const saved = localStorage.getItem('devitution_current_user');
       if (saved) return JSON.parse(saved);
-      // Default to admin for immediate convenience
-      const users = DataService.getUsers();
-      return users.find((u) => u.role === 'admin') || users[0] || null;
+      return null;
     } catch (e) {
       return null;
     }
@@ -36,16 +35,47 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [user]);
 
-  const login = async (email: string, _password?: string): Promise<{ success: boolean; message?: string }> => {
+  const registerAdmin = async (email: string, password: string, name: string = 'Main Administrator'): Promise<User> => {
+    const admin = DataService.createSuperAdmin(email, password, name);
+    setUser(admin);
+    return admin;
+  };
+
+  const login = async (email: string, password?: string): Promise<{ success: boolean; message?: string }> => {
+    const cleanEmail = email.trim().toLowerCase();
     const users = DataService.getUsers();
-    const found = users.find((u) => u.email.toLowerCase() === email.toLowerCase());
+
+    // If no users exist in system yet, the first login creates the Super Admin
+    if (users.length === 0) {
+      const newAdmin = DataService.createSuperAdmin(
+        cleanEmail,
+        password || '',
+        'Main Administrator'
+      );
+      setUser(newAdmin);
+      return { success: true };
+    }
+
+    const found = users.find((u) => u.email.toLowerCase() === cleanEmail);
 
     if (!found) {
-      return { success: false, message: 'User account not found with this email.' };
+      return {
+        success: false,
+        message: 'No account registered with this email. Please contact the tuition administration.',
+      };
     }
 
     if (!found.isActive) {
-      return { success: false, message: 'This account has been deactivated. Please contact tuition administration.' };
+      return {
+        success: false,
+        message: 'This account has been deactivated. Please contact tuition administration.',
+      };
+    }
+
+    // Check stored password if one exists
+    const storedPass = DataService.getPassword(cleanEmail);
+    if (storedPass && password && storedPass !== password) {
+      return { success: false, message: 'Invalid password. Please check and try again.' };
     }
 
     setUser(found);
@@ -55,21 +85,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const switchRole = (newRole: UserRole) => {
     const users = DataService.getUsers();
-    let target = users.find((u) => u.role === newRole);
-    if (!target) {
-      // Create fallback user
-      target = {
-        id: `usr-${newRole}-default`,
-        name: newRole === 'admin' ? 'Principal Administrator' : newRole === 'teacher' ? 'Science Teacher' : 'Karthik Raja',
-        email: `${newRole}@devitution.com`,
-        role: newRole,
-        isActive: true,
-        createdAt: '2026-01-01',
-      };
-      DataService.saveUser(target);
+    const target = users.find((u) => u.role === newRole);
+    if (target) {
+      setUser(target);
+      DataService.logActivity(newRole, 'Role Switch', `Switched to ${newRole} (${target.name})`);
+    } else {
+      alert(`No registered ${newRole} account found yet. Please create one in Admin Management.`);
     }
-    setUser(target);
-    DataService.logActivity(newRole, 'Role Switch (Demo)', `Switched to ${newRole}`);
   };
 
   const logout = () => {
@@ -79,8 +101,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null);
   };
 
-  const updatePassword = async (_newPassword: string): Promise<boolean> => {
+  const updatePassword = async (newPassword: string): Promise<boolean> => {
     if (!user) return false;
+    DataService.setPassword(user.email, newPassword);
     const updated = { ...user, mustChangePassword: false };
     setUser(updated);
     DataService.saveUser(updated);
@@ -94,6 +117,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         role: user?.role || 'admin',
         isAuthenticated: !!user,
         login,
+        registerAdmin,
         switchRole,
         logout,
         updatePassword,

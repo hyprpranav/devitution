@@ -157,7 +157,15 @@ export interface Test {
 
 export interface SuspiciousActivityLog {
   timestamp: string;
-  event: 'tab_switch' | 'window_blur' | 'fullscreen_exit' | 'copy_attempt' | 'paste_attempt' | 'context_menu';
+  event:
+    | 'tab_switch'
+    | 'window_blur'
+    | 'fullscreen_exit'
+    | 'copy_attempt'
+    | 'paste_attempt'
+    | 'context_menu'
+    | 'shortcut_blocked'
+    | 'back_button';
   details: string;
 }
 

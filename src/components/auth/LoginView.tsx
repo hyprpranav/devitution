@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
-import { UserRole } from '../../types';
+import { DataService } from '../../services/dataService';
 import {
   GraduationCap,
   Mail,
@@ -11,21 +11,25 @@ import {
   EyeOff,
   ArrowRight,
   Shield,
-  BookOpen,
-  UserCheck,
+  User,
   Sun,
   Moon,
   Globe,
   AlertCircle,
+  CheckCircle2,
 } from 'lucide-react';
 
 export const LoginView: React.FC = () => {
-  const { login, switchRole } = useAuth();
+  const { login, registerAdmin } = useAuth();
   const { language, setLanguage, t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
 
+  const existingUsers = DataService.getUsers();
+  const isFirstTimeSetup = existingUsers.length === 0;
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [name, setName] = useState('Main Administrator');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -37,24 +41,29 @@ export const LoginView: React.FC = () => {
     setLoading(true);
 
     try {
-      const result = await login(email, password);
-      if (!result.success) {
-        setError(result.message || 'Login failed. Please verify credentials.');
+      if (isFirstTimeSetup) {
+        if (!email.trim() || !password) {
+          setError('Please provide an email and password to create the Main Admin account.');
+          setLoading(false);
+          return;
+        }
+        await registerAdmin(email.trim().toLowerCase(), password, name);
+      } else {
+        const result = await login(email, password);
+        if (!result.success) {
+          setError(result.message || 'Login failed. Please verify credentials.');
+        }
       }
     } catch (err: any) {
-      setError(err?.message || 'Login error occurred.');
+      setError(err?.message || 'Authentication error.');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleQuickDemo = (role: UserRole) => {
-    switchRole(role);
-  };
-
   return (
     <div className="min-h-screen w-full bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 flex flex-col justify-between font-sans transition-colors duration-200">
-      {/* Top Controls Bar */}
+      {/* Top Header */}
       <header className="w-full px-6 py-4 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-indigo-700 flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
@@ -85,19 +94,38 @@ export const LoginView: React.FC = () => {
         </div>
       </header>
 
-      {/* Centre Form Card */}
+      {/* Main Login Card */}
       <main className="flex-1 flex items-center justify-center p-4">
         <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-xl p-8 space-y-6">
           <div className="text-center space-y-1">
             <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-              {language === 'ta' ? 'உள்நுழைவு' : 'Account Sign In'}
+              {isFirstTimeSetup
+                ? language === 'ta'
+                  ? 'முதன்மை நிர்வாகி கணக்கை அமைக்கவும்'
+                  : 'Set Up Main Administrator'
+                : language === 'ta'
+                ? 'உள்நுழைவு'
+                : 'Account Sign In'}
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {language === 'ta'
+              {isFirstTimeSetup
+                ? language === 'ta'
+                  ? 'உங்கள் நிர்வாக மின்னஞ்சல் மற்றும் கடவுச்சொல்லை உள்ளிட்டு தொடங்கவும்'
+                  : 'Enter your administrator credentials to initialize the platform with zero dummy data.'
+                : language === 'ta'
                 ? 'உங்கள் மாணவர் அல்லது ஆசிரியர் கணக்கில் நுழையவும்'
                 : 'Enter your credentials to access your tuition LMS portal'}
             </p>
           </div>
+
+          {isFirstTimeSetup && (
+            <div className="p-3 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 rounded-2xl flex items-start gap-2.5 text-xs text-indigo-800 dark:text-indigo-300">
+              <Shield className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+              <span>
+                <strong>Fresh System:</strong> All dummy users and mock data have been purged. The email and password you enter below will be registered as the <strong>Main Admin</strong> account.
+              </span>
+            </div>
+          )}
 
           {error && (
             <div className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-2xl flex items-start gap-2.5 text-xs text-rose-700 dark:text-rose-300">
@@ -107,17 +135,36 @@ export const LoginView: React.FC = () => {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+            {isFirstTimeSetup && (
+              <div>
+                <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
+                  {language === 'ta' ? 'நிர்வாகி பெயர்' : 'Administrator Full Name'}
+                </label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    required
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="e.g. Principal Administrator"
+                    className="w-full pl-9 pr-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <User className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                </div>
+              </div>
+            )}
+
             <div>
               <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
-                {language === 'ta' ? 'மின்னஞ்சல் அல்லது மாணவர் ID' : 'Email Address or Student ID'}
+                {language === 'ta' ? 'மின்னஞ்சல் முகவரி' : 'Email Address'}
               </label>
               <div className="relative">
                 <input
-                  type="text"
+                  type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@devitution.com"
+                  placeholder="admin@yourdomain.com"
                   className="w-full pl-9 pr-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs focus:ring-2 focus:ring-indigo-500"
                 />
                 <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
@@ -129,13 +176,15 @@ export const LoginView: React.FC = () => {
                 <label className="block font-semibold text-slate-700 dark:text-slate-300">
                   {language === 'ta' ? 'கடவுச்சொல்' : 'Password'}
                 </label>
-                <button
-                  type="button"
-                  onClick={() => setShowForgotModal(true)}
-                  className="text-[11px] text-indigo-600 dark:text-indigo-400 hover:underline"
-                >
-                  {language === 'ta' ? 'கடவுச்சொல் மறந்துவிட்டதா?' : 'Forgot Password?'}
-                </button>
+                {!isFirstTimeSetup && (
+                  <button
+                    type="button"
+                    onClick={() => setShowForgotModal(true)}
+                    className="text-[11px] text-indigo-600 dark:text-indigo-400 hover:underline"
+                  >
+                    {language === 'ta' ? 'கடவுச்சொல் மறந்துவிட்டதா?' : 'Forgot Password?'}
+                  </button>
+                )}
               </div>
               <div className="relative">
                 <input
@@ -143,7 +192,7 @@ export const LoginView: React.FC = () => {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
+                  placeholder="Min. 6 characters"
                   className="w-full pl-9 pr-10 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs focus:ring-2 focus:ring-indigo-500"
                 />
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
@@ -162,43 +211,10 @@ export const LoginView: React.FC = () => {
               disabled={loading}
               className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50"
             >
-              <span>{loading ? 'Authenticating...' : t('submit')}</span>
+              <span>{loading ? 'Processing...' : isFirstTimeSetup ? 'Create Admin & Launch' : t('submit')}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
-
-          {/* Quick Demo Accounts Helper */}
-          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
-            <span className="text-[10px] uppercase font-bold text-slate-400 text-center block tracking-wider">
-              {language === 'ta' ? 'மாதிரி கணக்குகளில் உடனடியாக நுழைய:' : 'Instant 1-Click Demo Login:'}
-            </span>
-            <div className="grid grid-cols-3 gap-2 text-xs">
-              <button
-                type="button"
-                onClick={() => handleQuickDemo('admin')}
-                className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 flex flex-col items-center gap-1 font-semibold transition-colors"
-              >
-                <Shield className="w-4 h-4 text-indigo-600" />
-                <span>Admin</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleQuickDemo('teacher')}
-                className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex flex-col items-center gap-1 font-semibold transition-colors"
-              >
-                <BookOpen className="w-4 h-4 text-emerald-600" />
-                <span>Teacher</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleQuickDemo('student')}
-                className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 flex flex-col items-center gap-1 font-semibold transition-colors"
-              >
-                <UserCheck className="w-4 h-4 text-blue-600" />
-                <span>Student</span>
-              </button>
-            </div>
-          </div>
         </div>
       </main>
 
@@ -215,7 +231,7 @@ export const LoginView: React.FC = () => {
               Password Reset Assistance
             </h3>
             <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-              For student security, password resets are administered by your tuition centre principal or faculty mentor. Contact administration at <strong className="text-indigo-600">+91 98401 23456</strong> or inform in person to reset your initial password.
+              For student & staff security, password resets are administered by your tuition centre principal. Contact administration or inform in person to reset your password.
             </p>
             <div className="pt-2 flex justify-end">
               <button

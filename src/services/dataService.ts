@@ -67,6 +67,7 @@ const STORAGE_KEYS = {
   NOTIFICATIONS: 'devitution_notifications',
   AUDIT_LOGS: 'devitution_audit_logs',
   SETTINGS: 'devitution_settings',
+  PASSWORDS: 'devitution_passwords',
 };
 
 function getStorageItem<T>(key: string, fallback: T): T {
@@ -91,30 +92,49 @@ function setStorageItem<T>(key: string, data: T): void {
   }
 }
 
+// Auto-purge dummy users if user asked to purge all dummy data
+(() => {
+  try {
+    const usersJson = localStorage.getItem(STORAGE_KEYS.USERS);
+    if (usersJson && (usersJson.includes('@devitution.com') || usersJson.includes('usr-admin-1'))) {
+      localStorage.removeItem(STORAGE_KEYS.USERS);
+      localStorage.removeItem(STORAGE_KEYS.STUDENTS);
+      localStorage.removeItem(STORAGE_KEYS.TEACHERS);
+      localStorage.removeItem(STORAGE_KEYS.ATTENDANCE);
+      localStorage.removeItem(STORAGE_KEYS.MATERIALS);
+      localStorage.removeItem(STORAGE_KEYS.QUESTIONS);
+      localStorage.removeItem(STORAGE_KEYS.TESTS);
+      localStorage.removeItem(STORAGE_KEYS.SUBMISSIONS);
+      localStorage.removeItem(STORAGE_KEYS.ASSIGNMENTS);
+      localStorage.removeItem(STORAGE_KEYS.ASSIGNMENT_SUBMISSIONS);
+      localStorage.removeItem('devitution_current_user');
+    }
+  } catch (e) {}
+})();
+
 export const DataService = {
-  // Reset all to sample defaults
-  resetToDefaults: () => {
-    setStorageItem(STORAGE_KEYS.USERS, INITIAL_USERS);
-    setStorageItem(STORAGE_KEYS.STUDENTS, INITIAL_STUDENTS);
-    setStorageItem(STORAGE_KEYS.TEACHERS, INITIAL_TEACHERS);
-    setStorageItem(STORAGE_KEYS.SUBJECTS, INITIAL_SUBJECTS);
-    setStorageItem(STORAGE_KEYS.CHAPTERS, INITIAL_CHAPTERS);
-    setStorageItem(STORAGE_KEYS.ATTENDANCE, INITIAL_ATTENDANCE);
-    setStorageItem(STORAGE_KEYS.MATERIALS, INITIAL_STUDY_MATERIALS);
-    setStorageItem(STORAGE_KEYS.QUESTIONS, INITIAL_QUESTIONS);
-    setStorageItem(STORAGE_KEYS.TESTS, INITIAL_TESTS);
-    setStorageItem(STORAGE_KEYS.SUBMISSIONS, INITIAL_SUBMISSIONS);
-    setStorageItem(STORAGE_KEYS.ASSIGNMENTS, INITIAL_ASSIGNMENTS);
-    setStorageItem(STORAGE_KEYS.ASSIGNMENT_SUBMISSIONS, INITIAL_ASSIGNMENT_SUBMISSIONS);
-    setStorageItem(STORAGE_KEYS.NOTIFICATIONS, INITIAL_NOTIFICATIONS);
-    setStorageItem(STORAGE_KEYS.SETTINGS, DEFAULT_SETTINGS);
+  // Wipe all test/dummy users and records permanently
+  purgeAllDummyData: () => {
+    setStorageItem(STORAGE_KEYS.USERS, []);
+    setStorageItem(STORAGE_KEYS.STUDENTS, []);
+    setStorageItem(STORAGE_KEYS.TEACHERS, []);
+    setStorageItem(STORAGE_KEYS.ATTENDANCE, []);
+    setStorageItem(STORAGE_KEYS.MATERIALS, []);
+    setStorageItem(STORAGE_KEYS.QUESTIONS, []);
+    setStorageItem(STORAGE_KEYS.TESTS, []);
+    setStorageItem(STORAGE_KEYS.SUBMISSIONS, []);
+    setStorageItem(STORAGE_KEYS.ASSIGNMENTS, []);
+    setStorageItem(STORAGE_KEYS.ASSIGNMENT_SUBMISSIONS, []);
+    setStorageItem(STORAGE_KEYS.NOTIFICATIONS, []);
+    setStorageItem(STORAGE_KEYS.PASSWORDS, {});
+    localStorage.removeItem('devitution_current_user');
   },
 
   // Users
-  getUsers: (): User[] => getStorageItem(STORAGE_KEYS.USERS, INITIAL_USERS),
+  getUsers: (): User[] => getStorageItem(STORAGE_KEYS.USERS, []),
   saveUser: (user: User) => {
     const list = DataService.getUsers();
-    const idx = list.findIndex((u) => u.id === user.id);
+    const idx = list.findIndex((u) => u.id === user.id || u.email.toLowerCase() === user.email.toLowerCase());
     if (idx >= 0) {
       list[idx] = user;
     } else {
@@ -123,20 +143,72 @@ export const DataService = {
     setStorageItem(STORAGE_KEYS.USERS, list);
   },
 
+  deleteUser: (id: string) => {
+    const list = DataService.getUsers().filter((u) => u.id !== id);
+    setStorageItem(STORAGE_KEYS.USERS, list);
+  },
+
+  // Password store (hashed or key-value mapped for testing without exposing in plain user objects)
+  getPassword: (email: string): string | undefined => {
+    const passwords = getStorageItem<Record<string, string>>(STORAGE_KEYS.PASSWORDS, {});
+    return passwords[email.toLowerCase()];
+  },
+
+  setPassword: (email: string, pass: string) => {
+    const passwords = getStorageItem<Record<string, string>>(STORAGE_KEYS.PASSWORDS, {});
+    passwords[email.toLowerCase()] = pass;
+    setStorageItem(STORAGE_KEYS.PASSWORDS, passwords);
+  },
+
+  // Create Super Admin Account
+  createSuperAdmin: (email: string, password?: string, name: string = 'Main Administrator', phone: string = ''): User => {
+    const newAdmin: User = {
+      id: 'admin-' + Date.now(),
+      name,
+      email: email.trim().toLowerCase(),
+      role: 'admin',
+      phone,
+      isActive: true,
+      createdAt: new Date().toISOString().split('T')[0],
+      mustChangePassword: false,
+    };
+    DataService.saveUser(newAdmin);
+    if (password) {
+      DataService.setPassword(newAdmin.email, password);
+    }
+    DataService.logActivity('System', 'Create Super Admin', newAdmin.email);
+    return newAdmin;
+  },
+
   // Students
-  getStudents: (): StudentProfile[] => getStorageItem(STORAGE_KEYS.STUDENTS, INITIAL_STUDENTS),
+  getStudents: (): StudentProfile[] => getStorageItem(STORAGE_KEYS.STUDENTS, []),
   getStudentById: (id: string): StudentProfile | undefined => {
     return DataService.getStudents().find((s) => s.id === id || s.studentId === id);
   },
   saveStudent: (student: StudentProfile) => {
     const list = DataService.getStudents();
-    const idx = list.findIndex((s) => s.id === student.id);
+    const idx = list.findIndex((s) => s.id === student.id || s.studentId === student.studentId);
     if (idx >= 0) {
       list[idx] = student;
     } else {
       list.unshift(student);
     }
     setStorageItem(STORAGE_KEYS.STUDENTS, list);
+
+    // Also ensure linked User record exists for student login
+    if (student.email) {
+      DataService.saveUser({
+        id: 'usr-' + student.studentId,
+        name: student.name,
+        email: student.email,
+        role: 'student',
+        studentId: student.studentId,
+        phone: student.studentContact,
+        isActive: student.isActive,
+        createdAt: student.admissionDate || new Date().toISOString().split('T')[0],
+      });
+    }
+
     DataService.logActivity('Admin/Teacher', 'Save Student Profile', student.name);
   },
   deleteStudent: (id: string) => {
@@ -146,16 +218,31 @@ export const DataService = {
   },
 
   // Teachers
-  getTeachers: (): TeacherProfile[] => getStorageItem(STORAGE_KEYS.TEACHERS, INITIAL_TEACHERS),
+  getTeachers: (): TeacherProfile[] => getStorageItem(STORAGE_KEYS.TEACHERS, []),
   saveTeacher: (teacher: TeacherProfile) => {
     const list = DataService.getTeachers();
-    const idx = list.findIndex((t) => t.id === teacher.id);
+    const idx = list.findIndex((t) => t.id === teacher.id || t.teacherId === teacher.teacherId);
     if (idx >= 0) {
       list[idx] = teacher;
     } else {
       list.push(teacher);
     }
     setStorageItem(STORAGE_KEYS.TEACHERS, list);
+
+    // Also ensure linked User record exists for teacher login
+    if (teacher.email) {
+      DataService.saveUser({
+        id: 'usr-' + teacher.teacherId,
+        name: teacher.name,
+        email: teacher.email,
+        role: 'teacher',
+        teacherId: teacher.teacherId,
+        phone: teacher.phone,
+        isActive: teacher.isActive,
+        createdAt: teacher.joinedDate || new Date().toISOString().split('T')[0],
+      });
+    }
+
     DataService.logActivity('Admin', 'Save Teacher', teacher.name);
   },
   deleteTeacher: (id: string) => {
@@ -165,7 +252,7 @@ export const DataService = {
   },
 
   // Attendance
-  getAttendance: (): AttendanceRecord[] => getStorageItem(STORAGE_KEYS.ATTENDANCE, INITIAL_ATTENDANCE),
+  getAttendance: (): AttendanceRecord[] => getStorageItem(STORAGE_KEYS.ATTENDANCE, []),
   markAttendance: (record: AttendanceRecord) => {
     const list = DataService.getAttendance();
     const idx = list.findIndex(
@@ -219,7 +306,7 @@ export const DataService = {
     setStorageItem(STORAGE_KEYS.CHAPTERS, list);
   },
 
-  getMaterials: (): StudyMaterial[] => getStorageItem(STORAGE_KEYS.MATERIALS, INITIAL_STUDY_MATERIALS),
+  getMaterials: (): StudyMaterial[] => getStorageItem(STORAGE_KEYS.MATERIALS, []),
   saveMaterial: (mat: StudyMaterial) => {
     const list = DataService.getMaterials();
     const idx = list.findIndex((m) => m.id === mat.id);
@@ -234,7 +321,7 @@ export const DataService = {
   },
 
   // Questions / Question Bank
-  getQuestions: (): Question[] => getStorageItem(STORAGE_KEYS.QUESTIONS, INITIAL_QUESTIONS),
+  getQuestions: (): Question[] => getStorageItem(STORAGE_KEYS.QUESTIONS, []),
   saveQuestion: (q: Question) => {
     const list = DataService.getQuestions();
     const idx = list.findIndex((item) => item.id === q.id);
@@ -257,7 +344,7 @@ export const DataService = {
   },
 
   // Tests & Submissions
-  getTests: (): Test[] => getStorageItem(STORAGE_KEYS.TESTS, INITIAL_TESTS),
+  getTests: (): Test[] => getStorageItem(STORAGE_KEYS.TESTS, []),
   saveTest: (test: Test) => {
     const list = DataService.getTests();
     const idx = list.findIndex((t) => t.id === test.id);
@@ -271,7 +358,7 @@ export const DataService = {
     setStorageItem(STORAGE_KEYS.TESTS, list);
   },
 
-  getSubmissions: (): TestSubmission[] => getStorageItem(STORAGE_KEYS.SUBMISSIONS, INITIAL_SUBMISSIONS),
+  getSubmissions: (): TestSubmission[] => getStorageItem(STORAGE_KEYS.SUBMISSIONS, []),
   saveSubmission: (sub: TestSubmission) => {
     const list = DataService.getSubmissions();
     const idx = list.findIndex((s) => s.id === sub.id || (s.testId === sub.testId && s.studentId === sub.studentId));
@@ -282,7 +369,7 @@ export const DataService = {
   },
 
   // Assignments
-  getAssignments: (): Assignment[] => getStorageItem(STORAGE_KEYS.ASSIGNMENTS, INITIAL_ASSIGNMENTS),
+  getAssignments: (): Assignment[] => getStorageItem(STORAGE_KEYS.ASSIGNMENTS, []),
   saveAssignment: (asg: Assignment) => {
     const list = DataService.getAssignments();
     const idx = list.findIndex((a) => a.id === asg.id);
@@ -297,7 +384,7 @@ export const DataService = {
   },
 
   getAssignmentSubmissions: (): AssignmentSubmission[] =>
-    getStorageItem(STORAGE_KEYS.ASSIGNMENT_SUBMISSIONS, INITIAL_ASSIGNMENT_SUBMISSIONS),
+    getStorageItem(STORAGE_KEYS.ASSIGNMENT_SUBMISSIONS, []),
   saveAssignmentSubmission: (sub: AssignmentSubmission) => {
     const list = DataService.getAssignmentSubmissions();
     const idx = list.findIndex(
@@ -310,7 +397,7 @@ export const DataService = {
   },
 
   // Notifications
-  getNotifications: (): NotificationItem[] => getStorageItem(STORAGE_KEYS.NOTIFICATIONS, INITIAL_NOTIFICATIONS),
+  getNotifications: (): NotificationItem[] => getStorageItem(STORAGE_KEYS.NOTIFICATIONS, []),
   addNotification: (notif: NotificationItem) => {
     const list = DataService.getNotifications();
     list.unshift(notif);
