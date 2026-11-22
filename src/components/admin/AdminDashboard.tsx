@@ -1,0 +1,329 @@
+import React from 'react';
+import { useLanguage } from '../../i18n/LanguageContext';
+import { DataService } from '../../services/dataService';
+import { ActiveTab } from '../layout/Sidebar';
+import {
+  Users,
+  UserCheck,
+  CalendarCheck,
+  FileSpreadsheet,
+  BookOpen,
+  ClipboardCheck,
+  TrendingUp,
+  UserPlus,
+  PlusCircle,
+  Clock,
+  CheckCircle2,
+  AlertCircle,
+  IdCard,
+} from 'lucide-react';
+
+interface AdminDashboardProps {
+  onNavigate: (tab: ActiveTab) => void;
+  onOpenAddStudent: () => void;
+  onOpenAddTeacher: () => void;
+}
+
+export const AdminDashboard: React.FC<AdminDashboardProps> = ({
+  onNavigate,
+  onOpenAddStudent,
+  onOpenAddTeacher,
+}) => {
+  const { t, language } = useLanguage();
+
+  const students = DataService.getStudents();
+  const teachers = DataService.getTeachers();
+  const attendance = DataService.getAttendance();
+  const tests = DataService.getTests();
+  const subjects = DataService.getSubjects();
+  const submissions = DataService.getSubmissions();
+  const auditLogs = DataService.getAuditLogs().slice(0, 5);
+
+  const todayStr = new Date().toISOString().split('T')[0];
+  const todayAttendance = attendance.filter((a) => a.date === todayStr);
+
+  const presentCount = todayAttendance.filter((a) => a.status === 'present').length;
+  const lateCount = todayAttendance.filter((a) => a.status === 'late').length;
+  const absentCount = todayAttendance.filter((a) => a.status === 'absent').length;
+  const totalMarked = todayAttendance.length || students.length;
+  const attendanceRate = totalMarked > 0 ? Math.round(((presentCount + lateCount * 0.5) / totalMarked) * 100) : 92;
+
+  const pendingEvaluations = submissions.filter((s) => s.status === 'pending_evaluation').length;
+
+  const statCards = [
+    {
+      title: t('totalStudents'),
+      value: students.length,
+      subtitle: `${students.filter((s) => s.isActive).length} Active Enrolled`,
+      icon: Users,
+      color: 'from-blue-600 to-indigo-600',
+      tab: 'students' as ActiveTab,
+    },
+    {
+      title: t('totalTeachers'),
+      value: teachers.length,
+      subtitle: 'Faculty & Subject Mentors',
+      icon: UserCheck,
+      color: 'from-emerald-600 to-teal-600',
+      tab: 'teachers' as ActiveTab,
+    },
+    {
+      title: t('attendanceRate'),
+      value: `${attendanceRate}%`,
+      subtitle: `${presentCount} Present • ${lateCount} Late • ${absentCount} Absent`,
+      icon: CalendarCheck,
+      color: 'from-violet-600 to-purple-600',
+      tab: 'attendance' as ActiveTab,
+    },
+    {
+      title: t('activeTests'),
+      value: tests.filter((t) => t.isPublished).length,
+      subtitle: `${tests.length} Total Examinations`,
+      icon: FileSpreadsheet,
+      color: 'from-amber-600 to-orange-600',
+      tab: 'tests' as ActiveTab,
+    },
+    {
+      title: t('pendingGrading'),
+      value: pendingEvaluations,
+      subtitle: `${submissions.length} Total Submissions`,
+      icon: ClipboardCheck,
+      color: 'from-rose-600 to-pink-600',
+      tab: 'evaluate' as ActiveTab,
+    },
+    {
+      title: t('subjects'),
+      value: subjects.length,
+      subtitle: 'CBSE & State Board',
+      icon: BookOpen,
+      color: 'from-cyan-600 to-blue-600',
+      tab: 'subjects' as ActiveTab,
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      {/* Top Banner & Quick Actions */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-6 bg-gradient-to-r from-indigo-900 via-indigo-800 to-slate-900 text-white rounded-3xl shadow-xl relative overflow-hidden">
+        <div className="absolute right-0 top-0 w-80 h-80 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="relative z-10 space-y-1">
+          <span className="px-3 py-1 bg-white/10 text-indigo-200 text-xs font-semibold rounded-full uppercase tracking-wider border border-white/10">
+            {language === 'ta' ? 'நிர்வாக கட்டுப்பாட்டு அறை' : 'Main Admin Control Centre'}
+          </span>
+          <h1 className="text-2xl lg:text-3xl font-extrabold tracking-tight">
+            {language === 'ta' ? 'வணக்கம், தலைமை நிர்வாகி!' : 'Welcome back, Principal Admin!'}
+          </h1>
+          <p className="text-xs text-indigo-200/90 max-w-xl">
+            {language === 'ta'
+              ? 'மையத்தின் மாணவர்கள், ஆசிரியர்கள், தினசரி வருகை மற்றும் தேர்வுகள் அனைத்தையும் ஒரே பார்வையில் கண்காணிக்கலாம்.'
+              : 'Monitor academy students, faculty attendance, question papers, assessments, and academic performance in one unified system.'}
+          </p>
+        </div>
+
+        {/* Quick Action Buttons */}
+        <div className="relative z-10 flex flex-wrap gap-2.5">
+          <button
+            onClick={onOpenAddStudent}
+            className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-white text-indigo-900 hover:bg-indigo-50 rounded-xl transition-all shadow-md"
+          >
+            <UserPlus className="w-4 h-4 text-indigo-600" />
+            <span>{t('addStudent')}</span>
+          </button>
+          <button
+            onClick={onOpenAddTeacher}
+            className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-indigo-700/80 hover:bg-indigo-700 text-white border border-indigo-500/40 rounded-xl transition-all shadow-md"
+          >
+            <PlusCircle className="w-4 h-4" />
+            <span>{t('addTeacher')}</span>
+          </button>
+          <button
+            onClick={() => onNavigate('attendance')}
+            className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-indigo-700/80 hover:bg-indigo-700 text-white border border-indigo-500/40 rounded-xl transition-all shadow-md"
+          >
+            <CalendarCheck className="w-4 h-4" />
+            <span>{t('markAttendance')}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Metrics Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {statCards.map((card, idx) => {
+          const Icon = card.icon;
+          return (
+            <div
+              key={idx}
+              onClick={() => onNavigate(card.tab)}
+              className="p-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-xs hover:shadow-md transition-all cursor-pointer group"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  {card.title}
+                </span>
+                <div
+                  className={`w-9 h-9 rounded-xl bg-gradient-to-tr ${card.color} text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform`}
+                >
+                  <Icon className="w-4 h-4" />
+                </div>
+              </div>
+              <div className="mt-3">
+                <h3 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+                  {card.value}
+                </h3>
+                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
+                  {card.subtitle}
+                </p>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Detailed Section: Attendance Today & Upcoming Exams */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Attendance Summary */}
+        <div className="lg:col-span-2 p-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-xs space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <CalendarCheck className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+              <h3 className="font-bold text-slate-900 dark:text-white text-sm">
+                {language === 'ta' ? 'இன்றைய வருகைப் பதிவு சுருக்கம்' : "Today's Attendance Overview"}
+              </h3>
+            </div>
+            <button
+              onClick={() => onNavigate('attendance')}
+              className="text-xs text-indigo-600 dark:text-indigo-400 font-semibold hover:underline"
+            >
+              {language === 'ta' ? 'முழு பதிவு காண்க →' : 'View Full Attendance →'}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div className="p-4 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-800/40 rounded-2xl text-center">
+              <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                {t('present')}
+              </span>
+              <h4 className="text-2xl font-extrabold text-emerald-800 dark:text-emerald-200 mt-1">
+                {presentCount}
+              </h4>
+              <p className="text-[10px] text-emerald-600/80 mt-0.5">On-time</p>
+            </div>
+            <div className="p-4 bg-amber-50 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-800/40 rounded-2xl text-center">
+              <span className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                {t('late')}
+              </span>
+              <h4 className="text-2xl font-extrabold text-amber-800 dark:text-amber-200 mt-1">
+                {lateCount}
+              </h4>
+              <p className="text-[10px] text-amber-600/80 mt-0.5">&gt; 15 mins</p>
+            </div>
+            <div className="p-4 bg-rose-50 dark:bg-rose-950/30 border border-rose-200/60 dark:border-rose-800/40 rounded-2xl text-center">
+              <span className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+                {t('absent')}
+              </span>
+              <h4 className="text-2xl font-extrabold text-rose-800 dark:text-rose-200 mt-1">
+                {absentCount}
+              </h4>
+              <p className="text-[10px] text-rose-600/80 mt-0.5">Unexcused</p>
+            </div>
+          </div>
+
+          {/* Quick List of students today */}
+          <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block mb-3">
+              {language === 'ta' ? 'அண்மைய வருகை பதிவுகள்' : 'Recent Check-ins Today'}
+            </span>
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+              {todayAttendance.length > 0 ? (
+                todayAttendance.slice(0, 4).map((rec) => (
+                  <div key={rec.id} className="py-2.5 flex items-center justify-between">
+                    <div>
+                      <p className="font-semibold text-slate-900 dark:text-slate-100">{rec.studentName}</p>
+                      <span className="text-[11px] text-slate-400">
+                        {rec.batch} • {rec.arrivalTime}
+                      </span>
+                    </div>
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                        rec.status === 'present'
+                          ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
+                          : rec.status === 'late'
+                          ? 'bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300'
+                          : 'bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300'
+                      }`}
+                    >
+                      {rec.status}
+                    </span>
+                  </div>
+                ))
+              ) : (
+                <p className="text-slate-400 text-xs py-3 text-center">
+                  No attendance marked yet for today. Click "Mark Attendance" above.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Right column: Audit Logs & Centre Shortcuts */}
+        <div className="space-y-6">
+          {/* Quick Shortcuts */}
+          <div className="p-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-xs space-y-3">
+            <h4 className="font-bold text-slate-900 dark:text-white text-sm">
+              {language === 'ta' ? 'விரைவு கருவிகள்' : 'Quick Admin Tools'}
+            </h4>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <button
+                onClick={() => onNavigate('aiExtractor')}
+                className="p-3 bg-indigo-50/60 dark:bg-indigo-950/40 hover:bg-indigo-100/60 dark:hover:bg-indigo-900/60 border border-indigo-100 dark:border-indigo-900 rounded-xl font-medium text-indigo-700 dark:text-indigo-300 flex flex-col items-center gap-1.5 transition-colors"
+              >
+                <div className="p-1.5 bg-indigo-600 text-white rounded-lg">
+                  <TrendingUp className="w-3.5 h-3.5" />
+                </div>
+                <span>AI Paper Scanner</span>
+              </button>
+              <button
+                onClick={() => onNavigate('students')}
+                className="p-3 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-medium text-slate-700 dark:text-slate-300 flex flex-col items-center gap-1.5 transition-colors"
+              >
+                <div className="p-1.5 bg-slate-700 text-white rounded-lg">
+                  <IdCard className="w-3.5 h-3.5" />
+                </div>
+                <span>Student ID Cards</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Activity Logs */}
+          <div className="p-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-xs space-y-3">
+            <div className="flex items-center gap-2">
+              <Clock className="w-4 h-4 text-slate-400" />
+              <h4 className="font-bold text-slate-900 dark:text-white text-sm">
+                {language === 'ta' ? 'அண்மைய செயல்பாடுகள்' : 'System Activity Stream'}
+              </h4>
+            </div>
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+              {auditLogs.length > 0 ? (
+                auditLogs.map((log) => (
+                  <div key={log.id} className="py-2.5">
+                    <div className="flex justify-between items-center text-[10px] text-slate-400">
+                      <span className="font-semibold text-indigo-600 dark:text-indigo-400 uppercase">
+                        {log.actor}
+                      </span>
+                      <span>{log.timestamp}</span>
+                    </div>
+                    <p className="font-medium text-slate-800 dark:text-slate-200 mt-0.5">
+                      {log.action}: <span className="text-slate-500 dark:text-slate-400">{log.target}</span>
+                    </p>
+                  </div>
+                ))
+              ) : (
+                <p className="text-slate-400 text-xs py-2 text-center">No recent logs recorded.</p>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
