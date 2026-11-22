@@ -43,19 +43,50 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = async (identifier: string, password?: string): Promise<{ success: boolean; message?: string }> => {
     const cleanId = identifier.trim().toLowerCase();
+    const digitsOnly = identifier.replace(/\D/g, '');
     const users = DataService.getUsers();
 
-    const found = users.find(
+    // 1. Try finding in Users
+    let found = users.find(
       (u) =>
         u.email.toLowerCase() === cleanId ||
         (u.username && u.username.toLowerCase() === cleanId) ||
-        (u.studentId && u.studentId.toLowerCase() === cleanId)
+        (u.studentId && u.studentId.toLowerCase() === cleanId) ||
+        (digitsOnly.length >= 7 && u.phone && u.phone.replace(/\D/g, '') === digitsOnly)
     );
+
+    // 2. If not found in users, check if a student record exists with ID (DT001), email, or parent/student phone
+    if (!found) {
+      const students = DataService.getStudents();
+      const studentMatch = students.find(
+        (s) =>
+          s.studentId.toLowerCase() === cleanId ||
+          s.email.toLowerCase() === cleanId ||
+          (digitsOnly.length >= 7 &&
+            (s.parentContact.replace(/\D/g, '') === digitsOnly ||
+              (s.studentContact && s.studentContact.replace(/\D/g, '') === digitsOnly)))
+      );
+
+      if (studentMatch) {
+        found = {
+          id: 'usr-' + studentMatch.studentId,
+          name: studentMatch.name,
+          email: studentMatch.email || `${studentMatch.studentId.toLowerCase()}@devitution.com`,
+          username: studentMatch.studentId.toLowerCase(),
+          role: 'student',
+          studentId: studentMatch.studentId,
+          phone: studentMatch.studentContact || studentMatch.parentContact,
+          isActive: studentMatch.isActive,
+          createdAt: studentMatch.admissionDate || '2026-11-22',
+        };
+        DataService.saveUser(found);
+      }
+    }
 
     if (!found) {
       return {
         success: false,
-        message: 'No account registered with this username or email. Please check your credentials.',
+        message: 'No account registered with this Student ID, phone number, or email. Please check your credentials.',
       };
     }
 
@@ -66,14 +97,45 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
     }
 
-    // Check stored password if one exists
-    const storedPass = DataService.getPassword(cleanId) || DataService.getPassword(found.email);
-    if (storedPass && password && storedPass !== password) {
-      return { success: false, message: 'Invalid password. Please check and try again.' };
+    // 3. Password Verification
+    const providedPass = password?.trim() || '';
+    
+    // For root administrator account
+    if (
+      found.email.toLowerCase() === 'devitution7@gmail.com' ||
+      found.username?.toLowerCase() === 'devitution7'
+    ) {
+      if (providedPass !== 'devigopi@7') {
+        return { success: false, message: 'Invalid administrator password. Please check and try again.' };
+      }
+    } else if (found.role === 'student') {
+      // Default student password is 'devi'
+      const storedPass =
+        DataService.getPassword(cleanId) ||
+        DataService.getPassword(found.studentId || '') ||
+        DataService.getPassword(found.email);
+
+      const isValidStudentPass =
+        providedPass === 'devi' ||
+        (storedPass && providedPass === storedPass) ||
+        (!storedPass && providedPass === 'devi');
+
+      if (!isValidStudentPass) {
+        return {
+          success: false,
+          message: 'Invalid password. (Default student password is "devi"). Please check and try again.',
+        };
+      }
+    } else {
+      // Teacher or other staff
+      const storedPass = DataService.getPassword(cleanId) || DataService.getPassword(found.email);
+      if (storedPass && providedPass && storedPass !== providedPass) {
+        return { success: false, message: 'Invalid password. Please check and try again.' };
+      }
     }
 
     setUser(found);
-    DataService.logActivity(found.role, 'User Sign In', `${found.name} (${found.email})`);
+    DataService.logActivity(found.role, 'User Sign In', `${found.name} (${found.email || found.studentId})`);
     return { success: true };
   };
 

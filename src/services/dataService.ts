@@ -10,6 +10,7 @@ import {
   Assignment,
   AssignmentSubmission,
   AttendanceRecord,
+  AttendanceStatus,
   NotificationItem,
   User,
   AuditLog,
@@ -107,7 +108,8 @@ export const PERMANENT_ROOT_ADMIN: User = {
   createdAt: '2026-11-22',
 };
 
-const PERMANENT_ROOT_PASSWORD = 'devigopi@7';
+export const PERMANENT_ROOT_PASSWORD = 'devigopi@7';
+export const DEFAULT_STUDENT_PASSWORD = 'devi';
 
 // Auto-purge dummy users if user asked to purge all dummy data
 (() => {
@@ -211,6 +213,24 @@ export const DataService = {
     setStorageItem(STORAGE_KEYS.USERS, filtered);
   },
 
+  // Generate Next Student ID: 5-character format 'DT001', 'DT002', ..., 'DT030'
+  // Based on max existing DT sequence so deleting any prior student never renumbers remaining students
+  generateNextStudentId: (): string => {
+    const students = DataService.getStudents();
+    let maxNum = 0;
+    students.forEach((s) => {
+      const match = s.studentId && s.studentId.match(/DT(\d+)/i);
+      if (match) {
+        const num = parseInt(match[1], 10);
+        if (!isNaN(num) && num > maxNum) {
+          maxNum = num;
+        }
+      }
+    });
+    const nextNum = maxNum + 1;
+    return `DT${String(nextNum).padStart(3, '0')}`;
+  },
+
   // Password store (hashed or key-value mapped for testing without exposing in plain user objects)
   getPassword: (identifier: string): string | undefined => {
     const clean = identifier.toLowerCase().trim();
@@ -221,7 +241,27 @@ export const DataService = {
       return PERMANENT_ROOT_PASSWORD;
     }
     const passwords = getStorageItem<Record<string, string>>(STORAGE_KEYS.PASSWORDS, {});
-    return passwords[clean];
+    if (passwords[clean]) {
+      return passwords[clean];
+    }
+
+    // Default password for student IDs (e.g. DT001 / dt001) or student email / phones
+    const digits = clean.replace(/\D/g, '');
+    const students = DataService.getStudents();
+    const isStudent = students.some(
+      (s) =>
+        s.studentId.toLowerCase() === clean ||
+        s.email.toLowerCase() === clean ||
+        (digits.length >= 7 &&
+          (s.parentContact.replace(/\D/g, '') === digits ||
+            (s.studentContact && s.studentContact.replace(/\D/g, '') === digits)))
+    );
+
+    if (isStudent || /^dt\d+/i.test(clean)) {
+      return DEFAULT_STUDENT_PASSWORD;
+    }
+
+    return undefined;
   },
 
   setPassword: (emailOrUser: string, pass: string) => {
@@ -254,7 +294,10 @@ export const DataService = {
   // Students
   getStudents: (): StudentProfile[] => getStorageItem(STORAGE_KEYS.STUDENTS, []),
   getStudentById: (id: string): StudentProfile | undefined => {
-    return DataService.getStudents().find((s) => s.id === id || s.studentId === id);
+    const clean = id.trim().toLowerCase();
+    return DataService.getStudents().find(
+      (s) => s.id === id || s.studentId.toLowerCase() === clean
+    );
   },
   saveStudent: (student: StudentProfile) => {
     const list = DataService.getStudents();
@@ -267,20 +310,39 @@ export const DataService = {
     setStorageItem(STORAGE_KEYS.STUDENTS, list);
 
     // Also ensure linked User record exists for student login
+    DataService.saveUser({
+      id: 'usr-' + student.studentId,
+      name: student.name,
+      email: student.email || `${student.studentId.toLowerCase()}@devitution.com`,
+      username: student.studentId.toLowerCase(),
+      role: 'student',
+      studentId: student.studentId,
+      phone: student.studentContact || student.parentContact,
+      isActive: student.isActive,
+      createdAt: student.admissionDate || new Date().toISOString().split('T')[0],
+    });
+
+    // Seed default student password 'devi' across student ID (DT001 & dt001), email, and phone
+    const existingPass = DataService.getPassword(student.studentId) || DEFAULT_STUDENT_PASSWORD;
+    DataService.setPassword(student.studentId.toLowerCase(), existingPass);
+    DataService.setPassword(student.studentId.toUpperCase(), existingPass);
     if (student.email) {
-      DataService.saveUser({
-        id: 'usr-' + student.studentId,
-        name: student.name,
-        email: student.email,
-        role: 'student',
-        studentId: student.studentId,
-        phone: student.studentContact,
-        isActive: student.isActive,
-        createdAt: student.admissionDate || new Date().toISOString().split('T')[0],
-      });
+      DataService.setPassword(student.email.toLowerCase(), existingPass);
+    }
+    if (student.parentContact) {
+      const pDigits = student.parentContact.replace(/\D/g, '');
+      if (pDigits.length >= 7) {
+        DataService.setPassword(pDigits, existingPass);
+      }
+    }
+    if (student.studentContact) {
+      const sDigits = student.studentContact.replace(/\D/g, '');
+      if (sDigits.length >= 7) {
+        DataService.setPassword(sDigits, existingPass);
+      }
     }
 
-    DataService.logActivity('Admin/Teacher', 'Save Student Profile', student.name);
+    DataService.logActivity('Admin/Teacher', 'Save Student Profile', `${student.name} (${student.studentId})`);
   },
   deleteStudent: (id: string) => {
     const list = DataService.getStudents().filter((s) => s.id !== id && s.studentId !== id);
@@ -537,8 +599,7 @@ export const DataService = {
     if (!req) return { success: false, message: 'Request not found' };
 
     if (req.type === 'student') {
-      const studentCount = DataService.getStudents().length + 1;
-      const studentId = `DEV-${new Date().getFullYear()}-${String(studentCount).padStart(3, '0')}`;
+      const studentId = DataService.generateNextStudentId();
 
       const newStudent: StudentProfile = {
         id: 'std-' + Date.now(),
@@ -554,6 +615,8 @@ export const DataService = {
         residentialAddress: req.residentialAddress || 'Tuition Academy Catchment Area',
         schoolName: req.schoolName || 'Partner High School',
         studyingClass: req.studyingClass || 'Class 10',
+        boardSyllabus: req.boardSyllabus || 'CBSE',
+        groupSpecialization: req.groupSpecialization || '',
         academicYear: '2026-2027',
         tuitionBatch: req.tuitionBatch || 'Morning Batch A',
         enrolledSubjects: req.enrolledSubjects || ['Science (Physics, Chem, Bio)', 'Mathematics'],
@@ -563,13 +626,10 @@ export const DataService = {
       };
 
       DataService.saveStudent(newStudent);
-      if (req.password) {
-        DataService.setPassword(newStudent.email, req.password);
-        DataService.setPassword(newStudent.studentId, req.password);
-      } else {
-        DataService.setPassword(newStudent.email, 'Student@123');
-        DataService.setPassword(newStudent.studentId, 'Student@123');
-      }
+      const studentPassword = req.password || DEFAULT_STUDENT_PASSWORD;
+      DataService.setPassword(newStudent.email, studentPassword);
+      DataService.setPassword(newStudent.studentId, studentPassword);
+      DataService.setPassword(newStudent.studentId.toLowerCase(), studentPassword);
 
       // Mark approved
       req.status = 'approved';
@@ -596,16 +656,167 @@ export const DataService = {
       };
 
       DataService.saveTeacher(newTeacher);
-      if (req.password) {
-        DataService.setPassword(newTeacher.email, req.password);
-      } else {
-        DataService.setPassword(newTeacher.email, 'Teacher@123');
-      }
+      const teacherPassword = req.password || 'Teacher@123';
+      DataService.setPassword(newTeacher.email, teacherPassword);
 
       req.status = 'approved';
       setStorageItem(STORAGE_KEYS.REGISTRATION_REQUESTS, list);
       DataService.logActivity('Admin', 'Approved Staff Appointment', `${req.name} (${teacherId})`);
       return { success: true, message: `Approved! Assigned Staff ID: ${teacherId}`, recordId: teacherId };
     }
+  },
+
+  // QR Code Instant Attendance Marking
+  markAttendanceViaQR: (
+    studentId: string,
+    status: AttendanceStatus = 'present',
+    markedBy: string = 'Staff (QR Scanner)',
+    remarks: string = 'Verified & Scanned via Student QR Badge'
+  ): { success: boolean; message: string; record?: AttendanceRecord; student?: StudentProfile } => {
+    const student = DataService.getStudentById(studentId);
+    if (!student) {
+      return { success: false, message: `No student found matching ID "${studentId}".` };
+    }
+    const today = new Date().toISOString().split('T')[0];
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    const record: AttendanceRecord = {
+      id: `att-${today}-${student.studentId}`,
+      date: today,
+      studentId: student.studentId,
+      studentName: student.name,
+      studyingClass: student.studyingClass,
+      batch: student.tuitionBatch,
+      status,
+      arrivalTime: nowTime,
+      departureTime: '',
+      remarks,
+      markedBy,
+      markedAt: new Date().toLocaleString(),
+    };
+
+    DataService.markAttendance(record);
+    DataService.logActivity(
+      markedBy,
+      'QR Attendance Recorded',
+      `${student.name} (${student.studentId}) marked ${status.toUpperCase()} at ${nowTime}`
+    );
+
+    return {
+      success: true,
+      message: `Success: Attendance recorded for ${student.name} (${student.studentId}) as ${status.toUpperCase()} at ${nowTime}`,
+      record,
+      student,
+    };
+  },
+
+  // Backup & Export Methods
+  exportDatabaseJSON: (): string => {
+    const backup = {
+      exportTimestamp: new Date().toISOString(),
+      centre: DataService.getSettings(),
+      usersCount: DataService.getUsers().length,
+      studentsCount: DataService.getStudents().length,
+      teachersCount: DataService.getTeachers().length,
+      attendanceCount: DataService.getAttendance().length,
+      data: {
+        settings: DataService.getSettings(),
+        users: DataService.getUsers(),
+        students: DataService.getStudents(),
+        teachers: DataService.getTeachers(),
+        attendance: DataService.getAttendance(),
+        subjects: DataService.getSubjects(),
+        chapters: DataService.getChapters(),
+        materials: DataService.getMaterials(),
+        questions: DataService.getQuestions(),
+        tests: DataService.getTests(),
+        submissions: DataService.getSubmissions(),
+        assignments: DataService.getAssignments(),
+        assignmentSubmissions: DataService.getAssignmentSubmissions(),
+        auditLogs: DataService.getAuditLogs(),
+        registrationRequests: DataService.getRegistrationRequests(),
+      },
+    };
+    return JSON.stringify(backup, null, 2);
+  },
+
+  exportStudentsCSV: (classFilter?: string): string => {
+    let list = DataService.getStudents();
+    if (classFilter && classFilter !== 'ALL') {
+      list = list.filter((s) => s.studyingClass === classFilter);
+    }
+    const headers = [
+      'Student ID',
+      'Name',
+      'Class',
+      'Board',
+      'Group Specialization',
+      'Tuition Batch',
+      'School Name',
+      'Parent Name',
+      'Parent Phone',
+      'Student Phone',
+      'Email Address',
+      'DOB',
+      'Gender',
+      'Residential Address',
+      'Admission Date',
+      'Status',
+    ];
+    const rows = list.map((s) => [
+      s.studentId,
+      `"${(s.name || '').replace(/"/g, '""')}"`,
+      s.studyingClass,
+      s.boardSyllabus || 'CBSE',
+      `"${(s.groupSpecialization || '').replace(/"/g, '""')}"`,
+      `"${(s.tuitionBatch || '').replace(/"/g, '""')}"`,
+      `"${(s.schoolName || '').replace(/"/g, '""')}"`,
+      `"${(s.parentName || '').replace(/"/g, '""')}"`,
+      s.parentContact,
+      s.studentContact || '',
+      s.email,
+      s.dob,
+      s.gender,
+      `"${(s.residentialAddress || '').replace(/"/g, '""')}"`,
+      s.admissionDate,
+      s.isActive ? 'Active' : 'Inactive',
+    ]);
+    return [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+  },
+
+  exportAttendanceCSV: (filterParam?: string): string => {
+    let list = DataService.getAttendance();
+    if (filterParam && filterParam !== 'ALL') {
+      list = list.filter(
+        (a) => a.date === filterParam || a.studyingClass === filterParam
+      );
+    }
+    const headers = [
+      'Date',
+      'Student ID',
+      'Student Name',
+      'Class',
+      'Batch',
+      'Status',
+      'Arrival Time',
+      'Departure Time',
+      'Marked By',
+      'Remarks',
+      'Timestamp',
+    ];
+    const rows = list.map((a) => [
+      a.date,
+      a.studentId,
+      `"${(a.studentName || '').replace(/"/g, '""')}"`,
+      a.studyingClass,
+      `"${(a.batch || '').replace(/"/g, '""')}"`,
+      a.status.toUpperCase(),
+      a.arrivalTime,
+      a.departureTime || '',
+      `"${(a.markedBy || '').replace(/"/g, '""')}"`,
+      `"${(a.remarks || '').replace(/"/g, '""')}"`,
+      `"${(a.markedAt || '').replace(/"/g, '""')}"`,
+    ]);
+    return [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
   },
 };

@@ -9,9 +9,9 @@ import { LandingPage } from './components/landing/LandingPage';
 import { ChangePasswordModal } from './components/common/ChangePasswordModal';
 import { NotificationDrawer } from './components/common/NotificationDrawer';
 import { StudentIDCard } from './components/common/StudentIDCard';
+import { StudentQRVerificationModal } from './components/common/StudentQRVerificationModal';
 import { DataService } from './services/dataService';
-
-// Admin Components
+import { StudentProfile, Question } from './types';
 import { AdminDashboard } from './components/admin/AdminDashboard';
 import { StudentManager } from './components/admin/StudentManager';
 import { TeacherManager } from './components/admin/TeacherManager';
@@ -37,8 +37,6 @@ import { StudentAttendanceView } from './components/student/StudentAttendanceVie
 import { StudentAITutor } from './components/student/StudentAITutor';
 import { StudentProfileView } from './components/student/StudentProfileView';
 
-import { Question } from './types';
-
 const MainApp: React.FC = () => {
   const { user, role, mustChangePassword } = useAuth();
   const { t } = useLanguage();
@@ -50,9 +48,40 @@ const MainApp: React.FC = () => {
   const [isIdCardOpen, setIsIdCardOpen] = useState(false);
   const [prefilledTestQuestions, setPrefilledTestQuestions] = useState<Question[]>([]);
 
-  // When not logged in, show attractive Academy Landing Page with Sign In / Sign Up
+  // Scan & Verify Dual-Use QR handler (?verify=DT001)
+  const [qrVerifyStudent, setQrVerifyStudent] = useState<StudentProfile | null>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const verifyId = params.get('verify');
+      if (verifyId) {
+        return DataService.getStudentById(verifyId) || null;
+      }
+    }
+    return null;
+  });
+
+  const clearVerifyParam = () => {
+    setQrVerifyStudent(null);
+    if (typeof window !== 'undefined' && window.history && window.history.replaceState) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('verify');
+      window.history.replaceState({}, document.title, url.pathname + (url.search ? url.search : ''));
+    }
+  };
+
+  // When not logged in, show attractive Academy Landing Page with Sign In / Sign Up, plus QR verification modal if scanned
   if (!user) {
-    return <LandingPage />;
+    return (
+      <>
+        <LandingPage />
+        {qrVerifyStudent && (
+          <StudentQRVerificationModal
+            student={qrVerifyStudent}
+            onClose={clearVerifyParam}
+          />
+        )}
+      </>
+    );
   }
 
   // Linked student if role is student
@@ -224,6 +253,14 @@ const MainApp: React.FC = () => {
         <StudentIDCard
           student={student}
           onClose={() => setIsIdCardOpen(false)}
+        />
+      )}
+
+      {/* QR Code Scanned Student Action Modal */}
+      {qrVerifyStudent && (
+        <StudentQRVerificationModal
+          student={qrVerifyStudent}
+          onClose={clearVerifyParam}
         />
       )}
     </div>

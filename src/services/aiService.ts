@@ -13,7 +13,11 @@ export interface ExtractedQuestionResult {
 
 export const AIService = {
   getApiKey: (): string => {
-    return localStorage.getItem('devitution_gemini_api_key') || (import.meta as any).env?.VITE_GEMINI_API_KEY || '';
+    return (
+      localStorage.getItem('devitution_gemini_api_key') ||
+      (import.meta as any).env?.VITE_GEMINI_API_KEY ||
+      ''
+    );
   },
 
   setApiKey: (key: string) => {

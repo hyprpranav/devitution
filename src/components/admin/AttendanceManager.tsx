@@ -4,6 +4,8 @@ import { DataService } from '../../services/dataService';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
 import { PDFUtils } from '../../utils/pdfGenerator';
+import { QRCameraScannerModal } from '../common/QRCameraScannerModal';
+import { StudentQRVerificationModal } from '../common/StudentQRVerificationModal';
 import {
   CalendarCheck,
   CheckCircle,
@@ -17,6 +19,7 @@ import {
   CheckCheck,
   History,
   Scan,
+  Camera,
 } from 'lucide-react';
 
 export const AttendanceManager: React.FC = () => {
@@ -34,7 +37,9 @@ export const AttendanceManager: React.FC = () => {
   // Search in history
   const [historySearch, setHistorySearch] = useState('');
 
-  // QR Simulation state
+  // Camera & QR Scanner states
+  const [isCameraScannerOpen, setIsCameraScannerOpen] = useState(false);
+  const [scannedStudentForModal, setScannedStudentForModal] = useState<StudentProfile | null>(null);
   const [qrInputId, setQrInputId] = useState('');
   const [qrScanSuccess, setQrScanSuccess] = useState<string | null>(null);
 
@@ -230,39 +235,49 @@ export const AttendanceManager: React.FC = () => {
           </p>
         </div>
 
-        {/* Tab Navigation */}
-        <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 text-xs">
+        {/* Header Actions & Tab Navigation */}
+        <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={() => setActiveTab('marking')}
-            className={`px-3 py-1.5 rounded-lg font-semibold transition-all ${
-              activeTab === 'marking'
-                ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
-            }`}
+            onClick={() => setIsCameraScannerOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 active:scale-95 rounded-xl transition-all shadow-sm"
           >
-            Daily Marking
+            <Camera className="w-4 h-4" />
+            <span>Open Camera & Scan QR</span>
           </button>
-          <button
-            onClick={() => setActiveTab('history')}
-            className={`px-3 py-1.5 rounded-lg font-semibold transition-all ${
-              activeTab === 'history'
-                ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
-            }`}
-          >
-            Monthly History
-          </button>
-          <button
-            onClick={() => setActiveTab('qr')}
-            className={`px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1 transition-all ${
-              activeTab === 'qr'
-                ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
-            }`}
-          >
-            <QrCode className="w-3.5 h-3.5" />
-            <span>QR Scanner</span>
-          </button>
+
+          <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 text-xs">
+            <button
+              onClick={() => setActiveTab('marking')}
+              className={`px-3 py-1.5 rounded-lg font-semibold transition-all ${
+                activeTab === 'marking'
+                  ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+              }`}
+            >
+              Daily Marking
+            </button>
+            <button
+              onClick={() => setActiveTab('history')}
+              className={`px-3 py-1.5 rounded-lg font-semibold transition-all ${
+                activeTab === 'history'
+                  ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+              }`}
+            >
+              Monthly History
+            </button>
+            <button
+              onClick={() => setActiveTab('qr')}
+              className={`px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1 transition-all ${
+                activeTab === 'qr'
+                  ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+              }`}
+            >
+              <QrCode className="w-3.5 h-3.5" />
+              <span>QR Scanner</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -582,6 +597,18 @@ export const AttendanceManager: React.FC = () => {
             </div>
           )}
 
+          {/* Live Camera Scanner Button */}
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={() => setIsCameraScannerOpen(true)}
+              className="w-full py-3 bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white font-bold rounded-2xl text-xs flex items-center justify-center gap-2 shadow-md transition-all active:scale-95"
+            >
+              <Camera className="w-4 h-4" />
+              <span>Launch Live Camera Scanner</span>
+            </button>
+          </div>
+
           <form onSubmit={handleQrSubmit} className="space-y-4">
             <div className="relative">
               <input
@@ -589,13 +616,13 @@ export const AttendanceManager: React.FC = () => {
                 autoFocus
                 value={qrInputId}
                 onChange={(e) => setQrInputId(e.target.value)}
-                placeholder="Scan or type ID (e.g. DEV-2026-001)..."
-                className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border-2 border-indigo-500/40 rounded-2xl text-center font-mono text-sm tracking-wider focus:outline-none focus:border-indigo-600"
+                placeholder="Scan or type ID (e.g. DT001 or dt001)..."
+                className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border-2 border-indigo-500/40 rounded-2xl text-center font-mono text-sm tracking-wider focus:outline-none focus:border-indigo-600 uppercase"
               />
             </div>
             <button
               type="submit"
-              className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-2xl text-xs transition-colors shadow-sm"
+              className="w-full py-2.5 bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-semibold rounded-2xl text-xs transition-colors shadow-sm"
             >
               Verify & Check In Student
             </button>
@@ -617,6 +644,35 @@ export const AttendanceManager: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Live Camera Scanner Modal */}
+      {isCameraScannerOpen && (
+        <QRCameraScannerModal
+          onClose={() => setIsCameraScannerOpen(false)}
+          onScanSuccess={(scannedId) => {
+            const student = DataService.getStudentById(scannedId);
+            if (student) {
+              setScannedStudentForModal(student);
+            } else {
+              alert(`Student ID "${scannedId}" not found in database.`);
+            }
+          }}
+        />
+      )}
+
+      {/* Scanned Student Attendance Action Terminal */}
+      {scannedStudentForModal && (
+        <StudentQRVerificationModal
+          student={scannedStudentForModal}
+          onClose={() => setScannedStudentForModal(null)}
+          onAttendanceMarked={() => {
+            const fresh = DataService.getAttendance();
+            setAttendanceList(fresh);
+            handleBatchOrDateChange(selectedDate, selectedBatch);
+            setQrScanSuccess(`Attendance marked successfully for ${scannedStudentForModal.name} (${scannedStudentForModal.studentId})!`);
+          }}
+        />
       )}
     </div>
   );

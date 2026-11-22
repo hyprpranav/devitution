@@ -3,6 +3,7 @@ import { StudentProfile } from '../../types';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { DataService } from '../../services/dataService';
 import { PDFUtils } from '../../utils/pdfGenerator';
+import { StudentQRCode } from './StudentQRCode';
 import { Printer, X, ShieldCheck, Phone, Mail, MapPin, School, Calendar, BookOpen } from 'lucide-react';
 
 interface StudentIDCardProps {
@@ -129,14 +130,15 @@ export const StudentIDCard: React.FC<StudentIDCardProps> = ({ student, onClose }
                   </p>
                 </div>
 
-                {/* Simulated QR Code for Attendance Scanner */}
+                {/* Official Scannable QR Code for Attendance & Digital Verification */}
                 <div className="flex flex-col items-center">
-                  <div className="p-1 bg-white border border-slate-300 rounded shadow-xs">
-                    <svg className="w-12 h-12 text-slate-900" viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M2 2h8v8H2V2zm2 2v4h4V4H4zm10-2h8v8h-8V2zm2 2v4h4V4h-4zM2 14h8v8H2v-8zm2 2v4h4v-4H4zm13-2h2v2h-2v-2zm3 0h2v2h-2v-2zm-3 3h2v2h-2v-2zm3 3h2v2h-2v-2zm-3 2h2v2h-2v-2zm-2-5h2v2h-2v-2z" />
-                    </svg>
-                  </div>
-                  <span className="text-[8px] text-slate-400 mt-0.5 uppercase tracking-tighter">Scan for In/Out</span>
+                  <StudentQRCode
+                    student={student}
+                    size={48}
+                    showDownloadButton={false}
+                    showRegenerateButton={false}
+                  />
+                  <span className="text-[7px] text-slate-400 uppercase tracking-tighter">Scan for Attendance</span>
                 </div>
               </div>
 

@@ -6,6 +6,9 @@ import { PDFUtils } from '../../utils/pdfGenerator';
 import { StudentIDCard } from '../common/StudentIDCard';
 import { ProgressReportCard } from '../common/ProgressReportCard';
 import { PhotoUploadInput } from '../common/PhotoUploadInput';
+import { StudentQRCode } from '../common/StudentQRCode';
+import { QRCameraScannerModal } from '../common/QRCameraScannerModal';
+import { StudentQRVerificationModal } from '../common/StudentQRVerificationModal';
 import {
   UserPlus,
   Search,
@@ -27,6 +30,10 @@ import {
   Mail,
   MapPin,
   BookOpen,
+  Scan,
+  QrCode,
+  RefreshCw,
+  Camera,
 } from 'lucide-react';
 
 interface StudentManagerProps {
@@ -50,13 +57,15 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
   const [viewingProfile, setViewingProfile] = useState<StudentProfile | null>(null);
   const [editingStudent, setEditingStudent] = useState<StudentProfile | null>(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isScannerOpen, setIsScannerOpen] = useState(false);
+  const [scannedStudentForModal, setScannedStudentForModal] = useState<StudentProfile | null>(null);
 
   // Form State
   const emptyForm: StudentProfile = {
     id: '',
     name: '',
     photo: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200',
-    studentId: `DEV-2026-${String(students.length + 1).padStart(3, '0')}`,
+    studentId: DataService.generateNextStudentId(),
     dob: '2010-01-01',
     gender: 'Male',
     parentName: '',
@@ -66,6 +75,8 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
     residentialAddress: '',
     schoolName: '',
     studyingClass: 'Class 10',
+    boardSyllabus: 'CBSE',
+    groupSpecialization: '',
     academicYear: '2026-2027',
     tuitionBatch: 'Morning Batch A (6:00 AM - 7:30 AM)',
     enrolledSubjects: ['sub-sci-10', 'sub-mat-10'],
@@ -117,7 +128,7 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
   const handleOpenAdd = () => {
     setFormData({
       ...emptyForm,
-      studentId: `DEV-2026-${String(students.length + 1).padStart(3, '0')}`,
+      studentId: DataService.generateNextStudentId(),
     });
     setEditingStudent(null);
     setIsAddModalOpen(true);
@@ -184,6 +195,13 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => setIsScannerOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-900 rounded-xl hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition-colors shadow-xs"
+          >
+            <Camera className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+            <span>Scan Student QR</span>
+          </button>
           <button
             onClick={handleExportCSV}
             className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-750 transition-colors shadow-xs"
@@ -287,14 +305,24 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
                       </div>
                     </td>
 
-                    {/* ID & Batch */}
+                    {/* ID & Batch with Scannable QR Code */}
                     <td className="py-3.5 px-4">
-                      <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
-                        {s.studentId}
-                      </span>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate max-w-[180px]">
-                        {s.tuitionBatch}
-                      </p>
+                      <div className="flex items-center gap-2.5">
+                        <StudentQRCode
+                          student={s}
+                          size={36}
+                          showDownloadButton={false}
+                          showRegenerateButton={false}
+                        />
+                        <div>
+                          <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                            {s.studentId}
+                          </span>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate max-w-[160px]">
+                            {s.tuitionBatch}
+                          </p>
+                        </div>
+                      </div>
                     </td>
 
                     {/* School & Class */}
@@ -341,6 +369,13 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
                     {/* Action buttons */}
                     <td className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => setScannedStudentForModal(s)}
+                          className="p-1.5 text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950 rounded-lg transition-colors"
+                          title="Instant QR Card & Attendance Terminal"
+                        >
+                          <QrCode className="w-4 h-4" />
+                        </button>
                         <button
                           onClick={() => setViewingProfile(s)}
                           className="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
@@ -553,7 +588,7 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
                   />
                 </div>
 
-                {/* 11. Class / Standard */}
+                {/* 11. Class / Standard (Class 1 to Class 12) */}
                 <div>
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Studying Class / Standard *
@@ -561,14 +596,66 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
                   <select
                     value={formData.studyingClass}
                     onChange={(e) => setFormData({ ...formData, studyingClass: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-indigo-500 font-semibold"
                   >
-                    <option value="Class 10">Class 10</option>
-                    <option value="Class 11">Class 11</option>
-                    <option value="Class 12">Class 12</option>
-                    <option value="Class 9">Class 9</option>
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((num) => (
+                      <option key={num} value={`Class ${num}`}>
+                        Class {num}
+                      </option>
+                    ))}
                   </select>
                 </div>
+
+                {/* 11b. Board of Education */}
+                <div>
+                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Board / Curriculum Syllabus *
+                  </label>
+                  <select
+                    value={formData.boardSyllabus || 'CBSE'}
+                    onChange={(e) => setFormData({ ...formData, boardSyllabus: e.target.value as any })}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-indigo-500 font-medium"
+                  >
+                    <option value="CBSE">CBSE (Central Board)</option>
+                    <option value="Matriculation">Matriculation (Tamil Nadu)</option>
+                    <option value="Tamil Nadu State Board">Tamil Nadu State Board (Samacheer)</option>
+                    <option value="ICSE">ICSE / ISC</option>
+                  </select>
+                </div>
+
+                {/* 11c. Group Specialization (Shown for Class 11 & Class 12) */}
+                {(formData.studyingClass === 'Class 11' || formData.studyingClass === 'Class 12') && (
+                  <div className="sm:col-span-2 bg-indigo-50/50 dark:bg-indigo-950/30 p-3 rounded-xl border border-indigo-100 dark:border-indigo-900">
+                    <label className="block font-bold text-indigo-900 dark:text-indigo-200 mb-1">
+                      Higher Secondary Group Stream *
+                    </label>
+                    <select
+                      value={formData.groupSpecialization || ''}
+                      onChange={(e) => setFormData({ ...formData, groupSpecialization: e.target.value })}
+                      className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-800 rounded-xl focus:ring-2 focus:ring-indigo-500 font-medium text-xs"
+                    >
+                      <option value="">Select Group Specialization...</option>
+                      <option value="Bio-Maths (Physics, Chemistry, Biology, Mathematics)">
+                        Bio-Maths (Physics, Chemistry, Biology, Mathematics)
+                      </option>
+                      <option value="Computer-Maths (Physics, Chemistry, Computer Science, Mathematics)">
+                        Computer-Maths (Physics, Chemistry, Computer Science, Mathematics)
+                      </option>
+                      <option value="Pure Science (Physics, Chemistry, Botany, Zoology)">
+                        Pure Science (Physics, Chemistry, Botany, Zoology)
+                      </option>
+                      <option value="Commerce with Business Maths (Commerce, Accountancy, Economics, Business Maths)">
+                        Commerce with Business Maths
+                      </option>
+                      <option value="Commerce with Computer Applications (Commerce, Accountancy, Economics, Computer Apps)">
+                        Commerce with Computer Applications
+                      </option>
+                      <option value="Arts / Humanities (History, Economics, Political Science, Geography)">
+                        Arts / Humanities
+                      </option>
+                    </select>
+                  </div>
+                )}
 
                 {/* 12. Batch */}
                 <div>
@@ -714,19 +801,36 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
             </div>
 
             <div className="p-6 space-y-6 text-xs">
-              {/* Profile Header */}
-              <div className="flex items-center gap-4">
-                <img
-                  src={viewingProfile.photo}
-                  alt={viewingProfile.name}
-                  className="w-16 h-16 rounded-2xl object-cover border-2 border-indigo-500 shadow-md"
-                />
-                <div>
-                  <h4 className="text-lg font-bold text-slate-900 dark:text-white">{viewingProfile.name}</h4>
-                  <p className="font-mono font-semibold text-indigo-600 dark:text-indigo-400">
-                    {viewingProfile.studentId} • {viewingProfile.studyingClass}
-                  </p>
-                  <p className="text-slate-400 text-[11px]">{viewingProfile.schoolName}</p>
+              {/* Profile Header with Mobile Friendly QR & Photo */}
+              <div className="flex flex-col sm:flex-row items-center sm:items-start justify-between gap-4 p-4 bg-gradient-to-r from-indigo-50 to-indigo-100/50 dark:from-indigo-950/40 dark:to-slate-800/60 rounded-2xl border border-indigo-100 dark:border-indigo-900">
+                <div className="flex items-center gap-4 text-center sm:text-left">
+                  <img
+                    src={viewingProfile.photo}
+                    alt={viewingProfile.name}
+                    className="w-20 h-20 rounded-2xl object-cover border-2 border-indigo-500 shadow-md bg-white dark:bg-slate-900"
+                  />
+                  <div>
+                    <h4 className="text-xl font-bold text-slate-900 dark:text-white">{viewingProfile.name}</h4>
+                    <p className="font-mono font-bold text-indigo-600 dark:text-indigo-400 text-sm mt-0.5">
+                      {viewingProfile.studentId} • {viewingProfile.studyingClass}
+                    </p>
+                    <p className="text-slate-500 dark:text-slate-400 text-xs mt-0.5">{viewingProfile.schoolName}</p>
+                    {viewingProfile.boardSyllabus && (
+                      <span className="inline-block mt-1 px-2 py-0.5 bg-indigo-200/60 dark:bg-indigo-900 text-indigo-800 dark:text-indigo-200 text-[10px] font-semibold rounded-md">
+                        {viewingProfile.boardSyllabus} {viewingProfile.groupSpecialization ? `• ${viewingProfile.groupSpecialization}` : ''}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Scannable Real QR Component with Download & Regenerate */}
+                <div className="shrink-0 flex flex-col items-center">
+                  <StudentQRCode
+                    student={viewingProfile}
+                    size={72}
+                    showDownloadButton={true}
+                    showRegenerateButton={true}
+                  />
                 </div>
               </div>
 
@@ -789,27 +893,42 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
                 )}
               </div>
 
-              {/* Actions */}
-              <div className="flex justify-end gap-2 pt-2">
+              {/* Mobile-Friendly Large Touch Action Buttons */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2">
                 <button
+                  type="button"
+                  onClick={() => {
+                    handleOpenEdit(viewingProfile);
+                    setViewingProfile(null);
+                  }}
+                  className="flex items-center justify-center gap-2 py-3 px-4 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 rounded-2xl font-bold text-xs transition-colors shadow-xs"
+                >
+                  <Edit2 className="w-4 h-4 text-indigo-500" />
+                  <span>Edit Student Data</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => {
                     setSelectedStudentForID(viewingProfile);
                     setViewingProfile(null);
                   }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium"
+                  className="flex items-center justify-center gap-2 py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl font-bold text-xs transition-colors shadow-sm"
                 >
-                  <IdCard className="w-3.5 h-3.5" />
-                  Print ID Card
+                  <IdCard className="w-4 h-4" />
+                  <span>Print ID Card</span>
                 </button>
+
                 <button
+                  type="button"
                   onClick={() => {
                     setSelectedStudentForReport(viewingProfile);
                     setViewingProfile(null);
                   }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-medium"
+                  className="flex items-center justify-center gap-2 py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-bold text-xs transition-colors shadow-sm"
                 >
-                  <Award className="w-3.5 h-3.5" />
-                  Progress Report Card
+                  <Award className="w-4 h-4" />
+                  <span>Performance Report</span>
                 </button>
               </div>
             </div>
@@ -830,6 +949,31 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
         <ProgressReportCard
           student={selectedStudentForReport}
           onClose={() => setSelectedStudentForReport(null)}
+        />
+      )}
+
+      {/* Live Camera Scanner Modal */}
+      {isScannerOpen && (
+        <QRCameraScannerModal
+          onClose={() => setIsScannerOpen(false)}
+          onScanSuccess={(scannedId) => {
+            const match = DataService.getStudentById(scannedId);
+            if (match) {
+              setScannedStudentForModal(match);
+            } else {
+              alert(`Student ID "${scannedId}" not found in database.`);
+            }
+          }}
+        />
+      )}
+
+      {/* Scanned Student QR Terminal Modal */}
+      {scannedStudentForModal && (
+        <StudentQRVerificationModal
+          student={scannedStudentForModal}
+          onClose={() => setScannedStudentForModal(null)}
+          onViewProfile={(std) => setViewingProfile(std)}
+          onAttendanceMarked={() => refreshList()}
         />
       )}
     </div>

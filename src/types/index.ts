@@ -29,7 +29,9 @@ export interface StudentProfile {
   email: string;
   residentialAddress: string;
   schoolName: string;
-  studyingClass: string; // e.g. "Class 10", "Class 12"
+  studyingClass: string; // e.g. "Class 1" through "Class 12"
+  boardSyllabus?: 'CBSE' | 'Matriculation' | 'Tamil Nadu State Board' | 'ICSE';
+  groupSpecialization?: string; // For Class 11 & 12: "Maths - Biology", "Computer Science", "Commerce", etc.
   academicYear: string;  // e.g. "2026-2027"
   tuitionBatch: string;  // e.g. "Morning Batch A", "Evening Batch B"
   enrolledSubjects: string[]; // Subject IDs or names
@@ -261,6 +263,8 @@ export interface RegistrationRequest {
   phone: string;
   password?: string;
   studyingClass?: string;
+  boardSyllabus?: 'CBSE' | 'Matriculation' | 'Tamil Nadu State Board' | 'ICSE';
+  groupSpecialization?: string;
   schoolName?: string;
   parentName?: string;
   parentContact?: string;

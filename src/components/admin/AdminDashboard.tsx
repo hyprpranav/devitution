@@ -24,6 +24,12 @@ import {
   Phone,
   School,
   Sparkles,
+  Database,
+  Download,
+  Search,
+  FileText,
+  Shield,
+  Layers,
 } from 'lucide-react';
 
 interface AdminDashboardProps {
@@ -60,6 +66,74 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setActionNotice('Registration request has been rejected.');
       setTimeout(() => setActionNotice(null), 4000);
     }
+  };
+
+  // Data Export States & Handlers
+  const [exportClass, setExportClass] = useState<string>('ALL');
+  const [exportSearch, setExportSearch] = useState<string>('');
+  const [exportStatus, setExportStatus] = useState<string | null>(null);
+
+  const downloadFile = (filename: string, content: string, mimeType: string) => {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    setExportStatus(`Downloaded: ${filename}`);
+    setTimeout(() => setExportStatus(null), 4000);
+  };
+
+  const handleDownloadJSON = () => {
+    const jsonStr = DataService.exportDatabaseJSON();
+    const today = new Date().toISOString().split('T')[0];
+    downloadFile(`Devitution_Complete_Database_Backup_${today}.json`, jsonStr, 'application/json');
+  };
+
+  const handleDownloadStudentsCSV = (targetClass: string) => {
+    const csvStr = DataService.exportStudentsCSV(targetClass);
+    const today = new Date().toISOString().split('T')[0];
+    const label = targetClass === 'ALL' ? 'All_Students' : targetClass.replace(/\s+/g, '_');
+    downloadFile(`Devitution_Students_${label}_${today}.csv`, csvStr, 'text/csv');
+  };
+
+  const handleDownloadAttendanceCSV = () => {
+    const csvStr = DataService.exportAttendanceCSV();
+    const today = new Date().toISOString().split('T')[0];
+    downloadFile(`Devitution_Attendance_Registry_${today}.csv`, csvStr, 'text/csv');
+  };
+
+  const handleSearchAndDownloadCSV = () => {
+    if (!exportSearch.trim()) {
+      handleDownloadStudentsCSV('ALL');
+      return;
+    }
+    const filtered = DataService.getStudents().filter(
+      (s) =>
+        s.name.toLowerCase().includes(exportSearch.toLowerCase()) ||
+        s.studentId.toLowerCase().includes(exportSearch.toLowerCase()) ||
+        s.schoolName.toLowerCase().includes(exportSearch.toLowerCase())
+    );
+    const headers = [
+      'Student ID', 'Name', 'Class', 'Board', 'Group', 'Batch', 'School', 'Parent Phone', 'Email', 'Status'
+    ];
+    const rows = filtered.map((s) => [
+      s.studentId,
+      `"${s.name.replace(/"/g, '""')}"`,
+      s.studyingClass,
+      s.boardSyllabus || 'CBSE',
+      `"${(s.groupSpecialization || '').replace(/"/g, '""')}"`,
+      `"${s.tuitionBatch.replace(/"/g, '""')}"`,
+      `"${s.schoolName.replace(/"/g, '""')}"`,
+      s.parentContact,
+      s.email,
+      s.isActive ? 'Active' : 'Inactive',
+    ]);
+    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    downloadFile(`Devitution_Student_Search_${exportSearch.replace(/\s+/g, '_')}.csv`, csv, 'text/csv');
   };
 
   const students = DataService.getStudents();
@@ -486,6 +560,151 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <p className="text-slate-400 text-xs py-2 text-center">No recent logs recorded.</p>
               )}
             </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Academy Data Export & Backup Centre */}
+      <div className="p-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-xs space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 rounded-xl">
+              <Database className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-bold text-slate-900 dark:text-white text-base">
+                Data Export & Academy Backup Centre
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Official export utilities for student lists by class, attendance logs, and full database backups
+              </p>
+            </div>
+          </div>
+
+          {exportStatus && (
+            <div className="px-3 py-1.5 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-xl text-xs font-semibold animate-fade-in flex items-center gap-1.5">
+              <Check className="w-3.5 h-3.5" />
+              <span>{exportStatus}</span>
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+          {/* Card 1: Full System Backup */}
+          <div className="p-4 bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 rounded-2xl flex flex-col justify-between space-y-3">
+            <div>
+              <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400 font-bold mb-1">
+                <Shield className="w-4 h-4" />
+                <span>Full Database Backup</span>
+              </div>
+              <p className="text-slate-500 dark:text-slate-400 text-[11px] leading-relaxed">
+                Complete JSON archive of all academy data including students, staff, attendance, questions, tests, and logs.
+              </p>
+            </div>
+            <button
+              onClick={handleDownloadJSON}
+              className="w-full py-2.5 px-3 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl flex items-center justify-center gap-1.5 transition-colors shadow-xs"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Download Database JSON</span>
+            </button>
+          </div>
+
+          {/* Card 2: Class 10 & 12 One-Click Exports */}
+          <div className="p-4 bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 rounded-2xl flex flex-col justify-between space-y-3">
+            <div>
+              <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400 font-bold mb-1">
+                <Layers className="w-4 h-4" />
+                <span>Class Board Exports</span>
+              </div>
+              <p className="text-slate-500 dark:text-slate-400 text-[11px] leading-relaxed">
+                Direct one-click CSV downloads for board exam classes:
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <button
+                onClick={() => handleDownloadStudentsCSV('Class 10')}
+                className="w-full py-1.5 px-3 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-medium rounded-xl flex items-center justify-between transition-colors text-[11px]"
+              >
+                <span>Class 10 Students CSV</span>
+                <Download className="w-3 h-3 text-indigo-500" />
+              </button>
+              <button
+                onClick={() => handleDownloadStudentsCSV('Class 12')}
+                className="w-full py-1.5 px-3 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 font-medium rounded-xl flex items-center justify-between transition-colors text-[11px]"
+              >
+                <span>Class 12 Students CSV</span>
+                <Download className="w-3 h-3 text-indigo-500" />
+              </button>
+            </div>
+          </div>
+
+          {/* Card 3: Custom Class Filter CSV */}
+          <div className="p-4 bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 rounded-2xl flex flex-col justify-between space-y-3">
+            <div>
+              <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400 font-bold mb-1">
+                <FileText className="w-4 h-4" />
+                <span>Export by Any Class</span>
+              </div>
+              <p className="text-slate-500 dark:text-slate-400 text-[11px] leading-relaxed">
+                Select any standard (Class 1 to 12) or export the entire active student roll:
+              </p>
+            </div>
+            <div className="space-y-2">
+              <select
+                value={exportClass}
+                onChange={(e) => setExportClass(e.target.value)}
+                className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-[11px]"
+              >
+                <option value="ALL">All Students ({students.length})</option>
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((num) => (
+                  <option key={num} value={`Class ${num}`}>
+                    Class {num}
+                  </option>
+                ))}
+              </select>
+              <button
+                onClick={() => handleDownloadStudentsCSV(exportClass)}
+                className="w-full py-2 px-3 bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-semibold rounded-xl flex items-center justify-center gap-1.5 transition-colors text-[11px]"
+              >
+                <Download className="w-3 h-3" />
+                <span>Download {exportClass === 'ALL' ? 'All' : exportClass} CSV</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Card 4: Attendance & Search Export */}
+          <div className="p-4 bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 rounded-2xl flex flex-col justify-between space-y-3">
+            <div>
+              <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400 font-bold mb-1">
+                <Search className="w-4 h-4" />
+                <span>Search & Attendance CSV</span>
+              </div>
+              <div className="space-y-1.5 mt-1">
+                <input
+                  type="text"
+                  value={exportSearch}
+                  onChange={(e) => setExportSearch(e.target.value)}
+                  placeholder="Search name or DT001..."
+                  className="w-full px-2.5 py-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-[11px]"
+                />
+                <button
+                  onClick={handleSearchAndDownloadCSV}
+                  className="w-full py-1.5 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950 dark:hover:bg-indigo-900 text-indigo-700 dark:text-indigo-300 font-semibold rounded-lg flex items-center justify-center gap-1 text-[11px] transition-colors"
+                >
+                  <Download className="w-3 h-3" />
+                  <span>Export Search CSV</span>
+                </button>
+              </div>
+            </div>
+
+            <button
+              onClick={handleDownloadAttendanceCSV}
+              className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl flex items-center justify-center gap-1.5 transition-colors text-[11px] shadow-xs"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export Attendance Registry</span>
+            </button>
           </div>
         </div>
       </div>
