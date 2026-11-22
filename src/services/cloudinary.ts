@@ -17,8 +17,8 @@ export const CloudinaryService = {
       console.error('Error reading cloudinary config', e);
     }
     return {
-      cloudName: (import.meta as any).env?.VITE_CLOUDINARY_CLOUD_NAME || '',
-      uploadPreset: (import.meta as any).env?.VITE_CLOUDINARY_UPLOAD_PRESET || '',
+      cloudName: (import.meta as any).env?.VITE_CLOUDINARY_CLOUD_NAME || 'jykxlt2m',
+      uploadPreset: (import.meta as any).env?.VITE_CLOUDINARY_UPLOAD_PRESET || 'devitution_uploads',
       apiKey: (import.meta as any).env?.VITE_CLOUDINARY_API_KEY || '',
     };
   },

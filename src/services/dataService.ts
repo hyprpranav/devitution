@@ -92,6 +92,21 @@ function setStorageItem<T>(key: string, data: T): void {
   }
 }
 
+export const PERMANENT_ROOT_ADMIN: User = {
+  id: 'usr-admin-root',
+  name: 'Nirmala Devi G',
+  username: 'devitution7',
+  email: 'devitution7@gmail.com',
+  role: 'admin',
+  phone: '+91 98401 23456',
+  isActive: true,
+  isPermanent: true,
+  mustChangePassword: false,
+  createdAt: '2026-11-22',
+};
+
+const PERMANENT_ROOT_PASSWORD = 'devigopi@7';
+
 // Auto-purge dummy users if user asked to purge all dummy data
 (() => {
   try {
@@ -113,9 +128,9 @@ function setStorageItem<T>(key: string, data: T): void {
 })();
 
 export const DataService = {
-  // Wipe all test/dummy users and records permanently
+  // Wipe all test/dummy records, preserving permanent root admin
   purgeAllDummyData: () => {
-    setStorageItem(STORAGE_KEYS.USERS, []);
+    setStorageItem(STORAGE_KEYS.USERS, [PERMANENT_ROOT_ADMIN]);
     setStorageItem(STORAGE_KEYS.STUDENTS, []);
     setStorageItem(STORAGE_KEYS.TEACHERS, []);
     setStorageItem(STORAGE_KEYS.ATTENDANCE, []);
@@ -126,15 +141,48 @@ export const DataService = {
     setStorageItem(STORAGE_KEYS.ASSIGNMENTS, []);
     setStorageItem(STORAGE_KEYS.ASSIGNMENT_SUBMISSIONS, []);
     setStorageItem(STORAGE_KEYS.NOTIFICATIONS, []);
-    setStorageItem(STORAGE_KEYS.PASSWORDS, {});
+    const passwords: Record<string, string> = {};
+    passwords[PERMANENT_ROOT_ADMIN.email.toLowerCase()] = PERMANENT_ROOT_PASSWORD;
+    passwords[PERMANENT_ROOT_ADMIN.username!.toLowerCase()] = PERMANENT_ROOT_PASSWORD;
+    setStorageItem(STORAGE_KEYS.PASSWORDS, passwords);
     localStorage.removeItem('devitution_current_user');
   },
 
-  // Users
-  getUsers: (): User[] => getStorageItem(STORAGE_KEYS.USERS, []),
+  // Users (guarantees permanent root administrator exists)
+  getUsers: (): User[] => {
+    const list = getStorageItem<User[]>(STORAGE_KEYS.USERS, []);
+    const hasRoot = list.some(
+      (u) =>
+        u.email.toLowerCase() === PERMANENT_ROOT_ADMIN.email.toLowerCase() ||
+        (u.username && u.username.toLowerCase() === PERMANENT_ROOT_ADMIN.username?.toLowerCase())
+    );
+    if (!hasRoot) {
+      list.unshift(PERMANENT_ROOT_ADMIN);
+      setStorageItem(STORAGE_KEYS.USERS, list);
+    }
+    return list;
+  },
+
   saveUser: (user: User) => {
     const list = DataService.getUsers();
-    const idx = list.findIndex((u) => u.id === user.id || u.email.toLowerCase() === user.email.toLowerCase());
+    // Protect permanent root admin properties
+    if (
+      user.email.toLowerCase() === PERMANENT_ROOT_ADMIN.email.toLowerCase() ||
+      (user.username && user.username.toLowerCase() === PERMANENT_ROOT_ADMIN.username?.toLowerCase())
+    ) {
+      user.isPermanent = true;
+      user.role = 'admin';
+      user.isActive = true;
+      user.name = 'Nirmala Devi G';
+      user.username = 'devitution7';
+      user.email = 'devitution7@gmail.com';
+    }
+    const idx = list.findIndex(
+      (u) =>
+        u.id === user.id ||
+        u.email.toLowerCase() === user.email.toLowerCase() ||
+        (user.username && u.username && u.username.toLowerCase() === user.username.toLowerCase())
+    );
     if (idx >= 0) {
       list[idx] = user;
     } else {
@@ -144,24 +192,45 @@ export const DataService = {
   },
 
   deleteUser: (id: string) => {
-    const list = DataService.getUsers().filter((u) => u.id !== id);
-    setStorageItem(STORAGE_KEYS.USERS, list);
+    const list = DataService.getUsers();
+    const target = list.find((u) => u.id === id);
+    if (
+      target?.isPermanent ||
+      target?.email.toLowerCase() === PERMANENT_ROOT_ADMIN.email.toLowerCase() ||
+      target?.username?.toLowerCase() === PERMANENT_ROOT_ADMIN.username?.toLowerCase()
+    ) {
+      console.warn('Action denied: The permanent root Administrator account cannot be deleted.');
+      if (typeof window !== 'undefined') {
+        alert('Action Denied: Permanent root Administrator account (Nirmala Devi G) cannot be deleted.');
+      }
+      return;
+    }
+    const filtered = list.filter((u) => u.id !== id);
+    setStorageItem(STORAGE_KEYS.USERS, filtered);
   },
 
   // Password store (hashed or key-value mapped for testing without exposing in plain user objects)
-  getPassword: (email: string): string | undefined => {
+  getPassword: (identifier: string): string | undefined => {
+    const clean = identifier.toLowerCase().trim();
+    if (
+      clean === PERMANENT_ROOT_ADMIN.email.toLowerCase() ||
+      clean === PERMANENT_ROOT_ADMIN.username!.toLowerCase()
+    ) {
+      return PERMANENT_ROOT_PASSWORD;
+    }
     const passwords = getStorageItem<Record<string, string>>(STORAGE_KEYS.PASSWORDS, {});
-    return passwords[email.toLowerCase()];
+    return passwords[clean];
   },
 
-  setPassword: (email: string, pass: string) => {
+  setPassword: (emailOrUser: string, pass: string) => {
+    const clean = emailOrUser.toLowerCase().trim();
     const passwords = getStorageItem<Record<string, string>>(STORAGE_KEYS.PASSWORDS, {});
-    passwords[email.toLowerCase()] = pass;
+    passwords[clean] = pass;
     setStorageItem(STORAGE_KEYS.PASSWORDS, passwords);
   },
 
   // Create Super Admin Account
-  createSuperAdmin: (email: string, password?: string, name: string = 'Main Administrator', phone: string = ''): User => {
+  createSuperAdmin: (email: string, password?: string, name: string = 'Nirmala Devi G', phone: string = ''): User => {
     const newAdmin: User = {
       id: 'admin-' + Date.now(),
       name,

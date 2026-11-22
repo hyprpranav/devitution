@@ -4,10 +4,12 @@ export interface User {
   id: string;
   name: string;
   email: string;
+  username?: string;
   role: UserRole;
   photoUrl?: string;
   phone?: string;
   isActive: boolean;
+  isPermanent?: boolean; // Protected root account that cannot be deleted or deactivated
   mustChangePassword?: boolean;
   studentId?: string; // Linked student record if role === 'student'
   teacherId?: string; // Linked teacher record if role === 'teacher'

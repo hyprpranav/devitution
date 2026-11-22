@@ -156,18 +156,18 @@ export const LoginView: React.FC = () => {
 
             <div>
               <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
-                {language === 'ta' ? 'மின்னஞ்சல் முகவரி' : 'Email Address'}
+                {language === 'ta' ? 'பயனர் பெயர் அல்லது மின்னஞ்சல்' : 'Username or Email Address'}
               </label>
               <div className="relative">
                 <input
-                  type="email"
+                  type="text"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@yourdomain.com"
+                  placeholder="e.g. devitution7 or devitution7@gmail.com"
                   className="w-full pl-9 pr-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs focus:ring-2 focus:ring-indigo-500"
                 />
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                <User className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
               </div>
             </div>
 

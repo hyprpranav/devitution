@@ -41,27 +41,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return admin;
   };
 
-  const login = async (email: string, password?: string): Promise<{ success: boolean; message?: string }> => {
-    const cleanEmail = email.trim().toLowerCase();
+  const login = async (identifier: string, password?: string): Promise<{ success: boolean; message?: string }> => {
+    const cleanId = identifier.trim().toLowerCase();
     const users = DataService.getUsers();
 
-    // If no users exist in system yet, the first login creates the Super Admin
-    if (users.length === 0) {
-      const newAdmin = DataService.createSuperAdmin(
-        cleanEmail,
-        password || '',
-        'Main Administrator'
-      );
-      setUser(newAdmin);
-      return { success: true };
-    }
-
-    const found = users.find((u) => u.email.toLowerCase() === cleanEmail);
+    const found = users.find(
+      (u) =>
+        u.email.toLowerCase() === cleanId ||
+        (u.username && u.username.toLowerCase() === cleanId) ||
+        (u.studentId && u.studentId.toLowerCase() === cleanId)
+    );
 
     if (!found) {
       return {
         success: false,
-        message: 'No account registered with this email. Please contact the tuition administration.',
+        message: 'No account registered with this username or email. Please check your credentials.',
       };
     }
 
@@ -73,13 +67,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     // Check stored password if one exists
-    const storedPass = DataService.getPassword(cleanEmail);
+    const storedPass = DataService.getPassword(cleanId) || DataService.getPassword(found.email);
     if (storedPass && password && storedPass !== password) {
       return { success: false, message: 'Invalid password. Please check and try again.' };
     }
 
     setUser(found);
-    DataService.logActivity(found.role, 'User Sign In', found.email);
+    DataService.logActivity(found.role, 'User Sign In', `${found.name} (${found.email})`);
     return { success: true };
   };
 
