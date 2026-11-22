@@ -1,15 +1,43 @@
+/* ==========================================================================
+   DEVITUTION LMS - GLOBAL STYLESHEET & TAILWIND CSS DIRECTIVES
+   ========================================================================== */
+
+/* 
+ * 1. Tailwind Core Directives
+ * --------------------------------------------------------------------------
+ * @tailwind base: Injects Tailwind's reset styles (Preflight)
+ * @tailwind components: Injects component classes registered by plugins
+ * @tailwind utilities: Injects utility classes (padding, margin, flex, etc.)
+ *
+ * NOTE FOR VS CODE: If you see yellow squiggly underlines here, it is only
+ * VS Code's standard CSS linter not recognizing Tailwind at-rules.
+ * We have added .vscode/settings.json to silence this warning. PostCSS
+ * and Vite compile these directives perfectly during build.
+ */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* 
+ * 2. Base Typography & Dark/Light Theme Settings
+ * --------------------------------------------------------------------------
+ * Applies default antialiasing, background and text colors for smooth 
+ * transitions between light and dark modes across all views.
+ */
 @layer base {
   body {
     @apply antialiased text-slate-800 dark:text-slate-100 bg-slate-50 dark:bg-slate-950 font-sans transition-colors duration-200;
+    /* Enhances OpenType font legibility on modern high-DPI displays */
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 }
 
-/* Custom scrollbars */
+/* 
+ * 3. Modern Minimalist Custom Scrollbars
+ * --------------------------------------------------------------------------
+ * Replaces default bulky browser scrollbars with subtle, rounded tracks
+ * for clean dashboard tables, question palettes, and mobile views.
+ */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -28,13 +56,26 @@
   background: rgba(148, 163, 184, 0.7);
 }
 
+/* 
+ * 4. Print Media Queries (Student ID Cards & Progress Reports)
+ * --------------------------------------------------------------------------
+ * Ensures high-quality printed output when teachers or admins print:
+ * - Printable Student ID Cards with barcodes and QR codes
+ * - Official Progress Reports & Report Cards
+ * - Attendance summary sheets
+ */
 @media print {
+  /* Hide navigation, sidebars, buttons and search controls on printouts */
   .no-print {
     display: none !important;
   }
+  
+  /* Force display of print-specific cards and printable layouts */
   .print-only {
     display: block !important;
   }
+  
+  /* Save printer ink: force clean white background with crisp black text */
   body {
     background: white !important;
     color: black !important;
