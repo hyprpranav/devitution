@@ -30,7 +30,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
 
   const student = DataService.getStudents().find(
     (s) => s.studentId === user?.studentId || s.email === user?.email
-  ) || DataService.getStudents()[0];
+  );
 
   const subjects = DataService.getSubjects().filter((sub) =>
     student?.enrolledSubjects?.includes(sub.id)
@@ -43,7 +43,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   const totalClasses = attendanceRecords.length;
   const presentCount = attendanceRecords.filter((a) => a.status === 'present').length;
   const lateCount = attendanceRecords.filter((a) => a.status === 'late').length;
-  const attendanceRate = totalClasses > 0 ? Math.round(((presentCount + lateCount * 0.5) / totalClasses) * 100) : 95;
+  const attendanceRate = totalClasses > 0 ? Math.round(((presentCount + lateCount * 0.5) / totalClasses) * 100) : 0;
 
   const submissions = DataService.getSubmissions().filter(
     (s) => s.studentId === student?.studentId
@@ -51,11 +51,15 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
 
   const totalScore = submissions.reduce((acc, curr) => acc + curr.score, 0);
   const totalPossible = submissions.reduce((acc, curr) => acc + curr.totalMarks, 0);
-  const avgPercentage = totalPossible > 0 ? Math.round((totalScore / totalPossible) * 100) : 90;
+  const avgPercentage = totalPossible > 0 ? Math.round((totalScore / totalPossible) * 100) : 0;
 
   const assignments = DataService.getAssignments().filter(
     (a) => a.studyingClass === student?.studyingClass
   );
+
+  if (!student) {
+    return <p role="alert" className="p-4 rounded-xl bg-amber-50 text-amber-800">Your Firebase student profile is not linked to this account. Contact staff.</p>;
+  }
 
   return (
     <div className="space-y-6">
@@ -129,7 +133,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
             </div>
           </div>
           <h3 className="text-2xl font-bold text-slate-900 dark:text-white mt-2">{avgPercentage}%</h3>
-          <p className="text-[11px] text-slate-400 mt-0.5">Grade A+ (Outstanding)</p>
+          <p className="text-[11px] text-slate-400 mt-0.5">Based on completed tests</p>
         </div>
 
         <div

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
 import { DataService } from '../../services/dataService';
@@ -17,7 +17,11 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
 }) => {
   const { t, language } = useLanguage();
   const { role } = useAuth();
-  const notifications = DataService.getNotifications();
+  const [notifications, setNotifications] = useState(() => DataService.getNotifications());
+
+  useEffect(() => {
+    if (isOpen) setNotifications(DataService.getNotifications());
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -27,9 +31,14 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
 
   const unreadCount = relevantNotifs.filter((n) => !n.isRead).length;
 
-  const handleMarkAllRead = () => {
-    relevantNotifs.forEach((n) => DataService.markNotificationRead(n.id));
-    onClose();
+  const handleMarkAllRead = async () => {
+    try {
+      await Promise.all(relevantNotifs.filter((item) => !item.isRead).map((item) => DataService.markNotificationRead(item.id)));
+      setNotifications(DataService.getNotifications());
+      onClose();
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Notification status could not be saved to Firebase.');
+    }
   };
 
   const getIcon = (type: string) => {
@@ -89,9 +98,14 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
             relevantNotifs.map((n) => (
               <div
                 key={n.id}
-                onClick={() => {
-                  DataService.markNotificationRead(n.id);
-                  if (onNotificationClick) onNotificationClick(n.link);
+                onClick={async () => {
+                  try {
+                    if (!n.isRead) await DataService.markNotificationRead(n.id);
+                    setNotifications(DataService.getNotifications());
+                    if (onNotificationClick) onNotificationClick(n.link);
+                  } catch (error) {
+                    alert(error instanceof Error ? error.message : 'Notification status could not be saved to Firebase.');
+                  }
                 }}
                 className={`p-4 flex gap-3 cursor-pointer transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/40 ${
                   !n.isRead ? 'bg-indigo-50/30 dark:bg-indigo-950/20' : ''

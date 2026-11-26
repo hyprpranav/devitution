@@ -15,23 +15,13 @@ import {
   User,
   AuditLog,
   RegistrationRequest,
+  UploadedDocument,
 } from '../types';
-
-import {
-  INITIAL_USERS,
-  INITIAL_SUBJECTS,
-  INITIAL_CHAPTERS,
-  INITIAL_STUDENTS,
-  INITIAL_TEACHERS,
-  INITIAL_ATTENDANCE,
-  INITIAL_STUDY_MATERIALS,
-  INITIAL_QUESTIONS,
-  INITIAL_TESTS,
-  INITIAL_SUBMISSIONS,
-  INITIAL_ASSIGNMENTS,
-  INITIAL_ASSIGNMENT_SUBMISSIONS,
-  INITIAL_NOTIFICATIONS,
-} from '../data/mockData';
+import { FirebaseDataStore } from './firebaseDataStore';
+import { FirebaseFunctionsService } from './firebaseFunctions';
+import { CloudinaryService } from './cloudinary';
+import { collection, doc, FieldPath, setDoc, updateDoc } from 'firebase/firestore';
+import { auth, db } from './firebase';
 
 export interface CentreSettings {
   centreName: string;
@@ -42,18 +32,20 @@ export interface CentreSettings {
   academicYear: string;
   logoUrl?: string;
   primaryColor?: string;
+  cloudinaryCloudName?: string;
+  cloudinaryUploadPreset?: string;
 }
 
 const DEFAULT_SETTINGS: CentreSettings = {
-  centreName: 'Devitution Academy of Excellence',
-  centreTagline: 'Smart Tuition Centre Management & LMS',
-  phone: '+91 98401 23456',
-  email: 'contact@devitution.com',
-  address: 'No. 42, Academy Boulevard, Anna Nagar, Chennai - 600040',
-  academicYear: '2026-2027',
+  centreName: '',
+  centreTagline: '',
+  phone: '',
+  email: '',
+  address: '',
+  academicYear: `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`,
 };
 
-const STORAGE_KEYS = {
+export const STORAGE_KEYS = {
   USERS: 'devitution_users',
   STUDENTS: 'devitution_students',
   TEACHERS: 'devitution_teachers',
@@ -61,6 +53,7 @@ const STORAGE_KEYS = {
   CHAPTERS: 'devitution_chapters',
   ATTENDANCE: 'devitution_attendance',
   MATERIALS: 'devitution_materials',
+  UPLOADED_DOCUMENTS: 'devitution_uploaded_documents',
   QUESTIONS: 'devitution_questions',
   TESTS: 'devitution_tests',
   SUBMISSIONS: 'devitution_submissions',
@@ -69,31 +62,14 @@ const STORAGE_KEYS = {
   NOTIFICATIONS: 'devitution_notifications',
   AUDIT_LOGS: 'devitution_audit_logs',
   SETTINGS: 'devitution_settings',
-  PASSWORDS: 'devitution_passwords',
   REGISTRATION_REQUESTS: 'devitution_registration_requests',
 };
 
-function getStorageItem<T>(key: string, fallback: T): T {
-  try {
-    const item = localStorage.getItem(key);
-    if (!item) {
-      localStorage.setItem(key, JSON.stringify(fallback));
-      return fallback;
-    }
-    return JSON.parse(item) as T;
-  } catch (e) {
-    console.error('Error loading key from localStorage:', key, e);
-    return fallback;
-  }
-}
+const getStorageItem = <T>(key: string, fallback: T): T =>
+  FirebaseDataStore.get(key, fallback);
 
-function setStorageItem<T>(key: string, data: T): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(data));
-  } catch (e) {
-    console.error('Error saving key to localStorage:', key, e);
-  }
-}
+const setStorageItem = <T>(key: string, data: T): Promise<void> =>
+  FirebaseDataStore.save(key, data);
 
 export const PERMANENT_ROOT_ADMIN: User = {
   id: 'usr-admin-root',
@@ -101,101 +77,39 @@ export const PERMANENT_ROOT_ADMIN: User = {
   username: 'devitution7',
   email: 'devitution7@gmail.com',
   role: 'admin',
-  phone: '+91 98401 23456',
   isActive: true,
   isPermanent: true,
   mustChangePassword: false,
   createdAt: '2026-11-22',
 };
 
-export const PERMANENT_ROOT_PASSWORD = 'devigopi@7';
-export const DEFAULT_STUDENT_PASSWORD = 'devi';
-
-// Auto-purge dummy users if user asked to purge all dummy data
-(() => {
-  try {
-    const usersJson = localStorage.getItem(STORAGE_KEYS.USERS);
-    if (usersJson && (usersJson.includes('@devitution.com') || usersJson.includes('usr-admin-1'))) {
-      localStorage.removeItem(STORAGE_KEYS.USERS);
-      localStorage.removeItem(STORAGE_KEYS.STUDENTS);
-      localStorage.removeItem(STORAGE_KEYS.TEACHERS);
-      localStorage.removeItem(STORAGE_KEYS.ATTENDANCE);
-      localStorage.removeItem(STORAGE_KEYS.MATERIALS);
-      localStorage.removeItem(STORAGE_KEYS.QUESTIONS);
-      localStorage.removeItem(STORAGE_KEYS.TESTS);
-      localStorage.removeItem(STORAGE_KEYS.SUBMISSIONS);
-      localStorage.removeItem(STORAGE_KEYS.ASSIGNMENTS);
-      localStorage.removeItem(STORAGE_KEYS.ASSIGNMENT_SUBMISSIONS);
-      localStorage.removeItem('devitution_current_user');
-    }
-  } catch (e) {}
-})();
-
 export const DataService = {
-  // Wipe all test/dummy records, preserving permanent root admin
-  purgeAllDummyData: () => {
-    setStorageItem(STORAGE_KEYS.USERS, [PERMANENT_ROOT_ADMIN]);
-    setStorageItem(STORAGE_KEYS.STUDENTS, []);
-    setStorageItem(STORAGE_KEYS.TEACHERS, []);
-    setStorageItem(STORAGE_KEYS.ATTENDANCE, []);
-    setStorageItem(STORAGE_KEYS.MATERIALS, []);
-    setStorageItem(STORAGE_KEYS.QUESTIONS, []);
-    setStorageItem(STORAGE_KEYS.TESTS, []);
-    setStorageItem(STORAGE_KEYS.SUBMISSIONS, []);
-    setStorageItem(STORAGE_KEYS.ASSIGNMENTS, []);
-    setStorageItem(STORAGE_KEYS.ASSIGNMENT_SUBMISSIONS, []);
-    setStorageItem(STORAGE_KEYS.NOTIFICATIONS, []);
-    const passwords: Record<string, string> = {};
-    passwords[PERMANENT_ROOT_ADMIN.email.toLowerCase()] = PERMANENT_ROOT_PASSWORD;
-    passwords[PERMANENT_ROOT_ADMIN.username!.toLowerCase()] = PERMANENT_ROOT_PASSWORD;
-    setStorageItem(STORAGE_KEYS.PASSWORDS, passwords);
-    localStorage.removeItem('devitution_current_user');
+  initializeFromFirebase: async (role: User['role'], uid: string, studentId?: string) => {
+    await FirebaseDataStore.loadForUser(role, uid, studentId);
+    const settings = DataService.getSettings();
+    const configuredCloudinary = CloudinaryService.getConfig();
+    CloudinaryService.saveConfig({
+      cloudName: settings.cloudinaryCloudName || configuredCloudinary.cloudName,
+      uploadPreset: settings.cloudinaryUploadPreset || configuredCloudinary.uploadPreset,
+    });
   },
 
-  // Users (guarantees permanent root administrator exists)
-  getUsers: (): User[] => {
-    const list = getStorageItem<User[]>(STORAGE_KEYS.USERS, []);
-    const hasRoot = list.some(
-      (u) =>
-        u.email.toLowerCase() === PERMANENT_ROOT_ADMIN.email.toLowerCase() ||
-        (u.username && u.username.toLowerCase() === PERMANENT_ROOT_ADMIN.username?.toLowerCase())
-    );
-    if (!hasRoot) {
-      list.unshift(PERMANENT_ROOT_ADMIN);
-      setStorageItem(STORAGE_KEYS.USERS, list);
-    }
-    return list;
+  clearMemory: () => {
+    FirebaseDataStore.clearCache();
+    CloudinaryService.resetConfig();
   },
 
-  saveUser: (user: User) => {
-    const list = DataService.getUsers();
-    // Protect permanent root admin properties
-    if (
-      user.email.toLowerCase() === PERMANENT_ROOT_ADMIN.email.toLowerCase() ||
-      (user.username && user.username.toLowerCase() === PERMANENT_ROOT_ADMIN.username?.toLowerCase())
-    ) {
-      user.isPermanent = true;
-      user.role = 'admin';
-      user.isActive = true;
-      user.name = 'Nirmala Devi G';
-      user.username = 'devitution7';
-      user.email = 'devitution7@gmail.com';
-    }
-    const idx = list.findIndex(
-      (u) =>
-        u.id === user.id ||
-        u.email.toLowerCase() === user.email.toLowerCase() ||
-        (user.username && u.username && u.username.toLowerCase() === user.username.toLowerCase())
-    );
-    if (idx >= 0) {
-      list[idx] = user;
-    } else {
-      list.push(user);
-    }
-    setStorageItem(STORAGE_KEYS.USERS, list);
+  getUsers: (): User[] => getStorageItem(STORAGE_KEYS.USERS, []),
+
+  saveUser: async (user: User): Promise<void> => {
+    if (!user.id) throw new Error('A Firebase user ID is required.');
+    const users = DataService.getUsers();
+    const existing = users.find((item) => item.id === user.id);
+    const next = existing ? users.map((item) => item.id === user.id ? user : item) : [...users, user];
+    await setStorageItem(STORAGE_KEYS.USERS, next);
   },
 
-  deleteUser: (id: string) => {
+  deleteUser: async (id: string): Promise<void> => {
     const list = DataService.getUsers();
     const target = list.find((u) => u.id === id);
     if (
@@ -207,10 +121,15 @@ export const DataService = {
       if (typeof window !== 'undefined') {
         alert('Action Denied: Permanent root Administrator account (Nirmala Devi G) cannot be deleted.');
       }
-      return;
+      throw new Error('The permanent root administrator account cannot be deleted.');
     }
-    const filtered = list.filter((u) => u.id !== id);
-    setStorageItem(STORAGE_KEYS.USERS, filtered);
+    const targetRole = target?.role;
+    if (target && (targetRole === 'student' || targetRole === 'teacher') && target.profileId) {
+      await FirebaseFunctionsService.deleteManagedAccount(targetRole, target.profileId);
+      await setStorageItem(STORAGE_KEYS.USERS, list.filter((u) => u.id !== id));
+    } else {
+      throw new Error('Only student and teacher Firebase accounts can be deleted here.');
+    }
   },
 
   // Generate Next Student ID: 5-character format 'DT001', 'DT002', ..., 'DT030'
@@ -231,66 +150,6 @@ export const DataService = {
     return `DT${String(nextNum).padStart(3, '0')}`;
   },
 
-  // Password store (hashed or key-value mapped for testing without exposing in plain user objects)
-  getPassword: (identifier: string): string | undefined => {
-    const clean = identifier.toLowerCase().trim();
-    if (
-      clean === PERMANENT_ROOT_ADMIN.email.toLowerCase() ||
-      clean === PERMANENT_ROOT_ADMIN.username!.toLowerCase()
-    ) {
-      return PERMANENT_ROOT_PASSWORD;
-    }
-    const passwords = getStorageItem<Record<string, string>>(STORAGE_KEYS.PASSWORDS, {});
-    if (passwords[clean]) {
-      return passwords[clean];
-    }
-
-    // Default password for student IDs (e.g. DT001 / dt001) or student email / phones
-    const digits = clean.replace(/\D/g, '');
-    const students = DataService.getStudents();
-    const isStudent = students.some(
-      (s) =>
-        s.studentId.toLowerCase() === clean ||
-        s.email.toLowerCase() === clean ||
-        (digits.length >= 7 &&
-          (s.parentContact.replace(/\D/g, '') === digits ||
-            (s.studentContact && s.studentContact.replace(/\D/g, '') === digits)))
-    );
-
-    if (isStudent || /^dt\d+/i.test(clean)) {
-      return DEFAULT_STUDENT_PASSWORD;
-    }
-
-    return undefined;
-  },
-
-  setPassword: (emailOrUser: string, pass: string) => {
-    const clean = emailOrUser.toLowerCase().trim();
-    const passwords = getStorageItem<Record<string, string>>(STORAGE_KEYS.PASSWORDS, {});
-    passwords[clean] = pass;
-    setStorageItem(STORAGE_KEYS.PASSWORDS, passwords);
-  },
-
-  // Create Super Admin Account
-  createSuperAdmin: (email: string, password?: string, name: string = 'Nirmala Devi G', phone: string = ''): User => {
-    const newAdmin: User = {
-      id: 'admin-' + Date.now(),
-      name,
-      email: email.trim().toLowerCase(),
-      role: 'admin',
-      phone,
-      isActive: true,
-      createdAt: new Date().toISOString().split('T')[0],
-      mustChangePassword: false,
-    };
-    DataService.saveUser(newAdmin);
-    if (password) {
-      DataService.setPassword(newAdmin.email, password);
-    }
-    DataService.logActivity('System', 'Create Super Admin', newAdmin.email);
-    return newAdmin;
-  },
-
   // Students
   getStudents: (): StudentProfile[] => getStorageItem(STORAGE_KEYS.STUDENTS, []),
   getStudentById: (id: string): StudentProfile | undefined => {
@@ -299,7 +158,7 @@ export const DataService = {
       (s) => s.id === id || s.studentId.toLowerCase() === clean
     );
   },
-  saveStudent: (student: StudentProfile) => {
+  saveStudent: async (student: StudentProfile): Promise<void> => {
     const list = DataService.getStudents();
     const idx = list.findIndex((s) => s.id === student.id || s.studentId === student.studentId);
     if (idx >= 0) {
@@ -307,52 +166,49 @@ export const DataService = {
     } else {
       list.unshift(student);
     }
-    setStorageItem(STORAGE_KEYS.STUDENTS, list);
-
-    // Also ensure linked User record exists for student login
-    DataService.saveUser({
-      id: 'usr-' + student.studentId,
+    await setStorageItem(STORAGE_KEYS.STUDENTS, list);
+    await DataService.logActivity('Admin/Teacher', 'Save Student Profile', `${student.name} (${student.studentId})`);
+  },
+  provisionStudentAccount: async (student: StudentProfile): Promise<{ created: boolean }> => {
+    const result = await FirebaseFunctionsService.provisionUserAccount('student', student);
+    const students = DataService.getStudents();
+    const next = students.some((item) => item.id === student.id)
+      ? students.map((item) => item.id === student.id ? student : item)
+      : [student, ...students];
+    FirebaseDataStore.replaceCache(STORAGE_KEYS.STUDENTS, next);
+    const users = DataService.getUsers();
+    const account: User = {
+      id: result.uid,
+      profileId: student.id,
       name: student.name,
-      email: student.email || `${student.studentId.toLowerCase()}@devitution.com`,
-      username: student.studentId.toLowerCase(),
+      email: result.email,
       role: 'student',
       studentId: student.studentId,
-      phone: student.studentContact || student.parentContact,
+      phone: student.studentContact,
       isActive: student.isActive,
-      createdAt: student.admissionDate || new Date().toISOString().split('T')[0],
-    });
-
-    // Seed default student password 'devi' across student ID (DT001 & dt001), email, and phone
-    const existingPass = DataService.getPassword(student.studentId) || DEFAULT_STUDENT_PASSWORD;
-    DataService.setPassword(student.studentId.toLowerCase(), existingPass);
-    DataService.setPassword(student.studentId.toUpperCase(), existingPass);
-    if (student.email) {
-      DataService.setPassword(student.email.toLowerCase(), existingPass);
-    }
-    if (student.parentContact) {
-      const pDigits = student.parentContact.replace(/\D/g, '');
-      if (pDigits.length >= 7) {
-        DataService.setPassword(pDigits, existingPass);
-      }
-    }
-    if (student.studentContact) {
-      const sDigits = student.studentContact.replace(/\D/g, '');
-      if (sDigits.length >= 7) {
-        DataService.setPassword(sDigits, existingPass);
-      }
-    }
-
-    DataService.logActivity('Admin/Teacher', 'Save Student Profile', `${student.name} (${student.studentId})`);
+      createdAt: new Date().toISOString(),
+    };
+    FirebaseDataStore.replaceCache(
+      STORAGE_KEYS.USERS,
+      users.some((item) => item.id === account.id)
+        ? users.map((item) => item.id === account.id ? account : item)
+        : [...users, account]
+    );
+    return { created: result.created };
   },
-  deleteStudent: (id: string) => {
-    const list = DataService.getStudents().filter((s) => s.id !== id && s.studentId !== id);
-    setStorageItem(STORAGE_KEYS.STUDENTS, list);
-    DataService.logActivity('Admin', 'Delete Student', id);
+  deleteStudent: async (id: string): Promise<void> => {
+    const student = DataService.getStudentById(id);
+    if (!student) throw new Error(`Student "${id}" was not found in Firebase.`);
+    await FirebaseFunctionsService.deleteManagedAccount('student', student.id);
+    await setStorageItem(STORAGE_KEYS.STUDENTS, DataService.getStudents().filter((s) => s.id !== student.id));
+    const users = DataService.getUsers().filter((u) => u.studentId !== student.studentId);
+    await setStorageItem(STORAGE_KEYS.USERS, users);
+    await DataService.logActivity('Admin', 'Delete Student', student.studentId);
   },
 
   // Teachers
   getTeachers: (): TeacherProfile[] => getStorageItem(STORAGE_KEYS.TEACHERS, []),
-  saveTeacher: (teacher: TeacherProfile) => {
+  saveTeacher: async (teacher: TeacherProfile): Promise<void> => {
     const list = DataService.getTeachers();
     const idx = list.findIndex((t) => t.id === teacher.id || t.teacherId === teacher.teacherId);
     if (idx >= 0) {
@@ -360,33 +216,49 @@ export const DataService = {
     } else {
       list.push(teacher);
     }
-    setStorageItem(STORAGE_KEYS.TEACHERS, list);
-
-    // Also ensure linked User record exists for teacher login
-    if (teacher.email) {
-      DataService.saveUser({
-        id: 'usr-' + teacher.teacherId,
-        name: teacher.name,
-        email: teacher.email,
-        role: 'teacher',
-        teacherId: teacher.teacherId,
-        phone: teacher.phone,
-        isActive: teacher.isActive,
-        createdAt: teacher.joinedDate || new Date().toISOString().split('T')[0],
-      });
-    }
-
-    DataService.logActivity('Admin', 'Save Teacher', teacher.name);
+    await setStorageItem(STORAGE_KEYS.TEACHERS, list);
+    await DataService.logActivity('Admin', 'Save Teacher', teacher.name);
   },
-  deleteTeacher: (id: string) => {
-    const list = DataService.getTeachers().filter((t) => t.id !== id);
-    setStorageItem(STORAGE_KEYS.TEACHERS, list);
-    DataService.logActivity('Admin', 'Delete Teacher', id);
+  provisionTeacherAccount: async (teacher: TeacherProfile): Promise<{ created: boolean }> => {
+    const result = await FirebaseFunctionsService.provisionUserAccount('teacher', teacher);
+    const teachers = DataService.getTeachers();
+    const next = teachers.some((item) => item.id === teacher.id)
+      ? teachers.map((item) => item.id === teacher.id ? teacher : item)
+      : [...teachers, teacher];
+    FirebaseDataStore.replaceCache(STORAGE_KEYS.TEACHERS, next);
+    const users = DataService.getUsers();
+    const account: User = {
+      id: result.uid,
+      profileId: teacher.id,
+      name: teacher.name,
+      email: result.email,
+      role: 'teacher',
+      teacherId: teacher.teacherId,
+      phone: teacher.phone,
+      isActive: teacher.isActive,
+      createdAt: new Date().toISOString(),
+    };
+    FirebaseDataStore.replaceCache(
+      STORAGE_KEYS.USERS,
+      users.some((item) => item.id === account.id)
+        ? users.map((item) => item.id === account.id ? account : item)
+        : [...users, account]
+    );
+    return { created: result.created };
+  },
+  deleteTeacher: async (id: string): Promise<void> => {
+    const teacher = DataService.getTeachers().find((item) => item.id === id || item.teacherId === id);
+    if (!teacher) throw new Error(`Teacher "${id}" was not found in Firebase.`);
+    await FirebaseFunctionsService.deleteManagedAccount('teacher', teacher.id);
+    await setStorageItem(STORAGE_KEYS.TEACHERS, DataService.getTeachers().filter((item) => item.id !== teacher.id));
+    const users = DataService.getUsers().filter((u) => u.teacherId !== teacher.teacherId);
+    await setStorageItem(STORAGE_KEYS.USERS, users);
+    await DataService.logActivity('Admin', 'Delete Teacher', id);
   },
 
   // Attendance
   getAttendance: (): AttendanceRecord[] => getStorageItem(STORAGE_KEYS.ATTENDANCE, []),
-  markAttendance: (record: AttendanceRecord) => {
+  markAttendance: async (record: AttendanceRecord): Promise<void> => {
     const list = DataService.getAttendance();
     const idx = list.findIndex(
       (a) => a.date === record.date && (a.studentId === record.studentId || a.id === record.id)
@@ -396,9 +268,9 @@ export const DataService = {
     } else {
       list.unshift(record);
     }
-    setStorageItem(STORAGE_KEYS.ATTENDANCE, list);
+    await setStorageItem(STORAGE_KEYS.ATTENDANCE, list);
   },
-  bulkMarkAttendance: (records: AttendanceRecord[]) => {
+  bulkMarkAttendance: async (records: AttendanceRecord[]): Promise<void> => {
     const list = DataService.getAttendance();
     records.forEach((rec) => {
       const idx = list.findIndex((a) => a.date === rec.date && a.studentId === rec.studentId);
@@ -408,13 +280,13 @@ export const DataService = {
         list.unshift(rec);
       }
     });
-    setStorageItem(STORAGE_KEYS.ATTENDANCE, list);
-    DataService.logActivity('Teacher/Admin', 'Bulk Attendance Saved', `${records.length} students marked`);
+    await setStorageItem(STORAGE_KEYS.ATTENDANCE, list);
+    await DataService.logActivity('Teacher/Admin', 'Bulk Attendance Saved', `${records.length} students marked`);
   },
 
   // Subjects & Materials
-  getSubjects: (): Subject[] => getStorageItem(STORAGE_KEYS.SUBJECTS, INITIAL_SUBJECTS),
-  saveSubject: (subject: Subject) => {
+  getSubjects: (): Subject[] => getStorageItem(STORAGE_KEYS.SUBJECTS, []),
+  saveSubject: async (subject: Subject): Promise<void> => {
     const list = DataService.getSubjects();
     const idx = list.findIndex((s) => s.id === subject.id);
     if (idx >= 0) {
@@ -422,131 +294,155 @@ export const DataService = {
     } else {
       list.push(subject);
     }
-    setStorageItem(STORAGE_KEYS.SUBJECTS, list);
-    DataService.logActivity('Admin/Teacher', 'Save Subject', subject.name);
+    await setStorageItem(STORAGE_KEYS.SUBJECTS, list);
+    await DataService.logActivity('Admin/Teacher', 'Save Subject', subject.name);
   },
-  deleteSubject: (id: string) => {
+  deleteSubject: async (id: string): Promise<void> => {
     const list = DataService.getSubjects().filter((s) => s.id !== id);
-    setStorageItem(STORAGE_KEYS.SUBJECTS, list);
+    await setStorageItem(STORAGE_KEYS.SUBJECTS, list);
   },
 
-  getChapters: (): Chapter[] => getStorageItem(STORAGE_KEYS.CHAPTERS, INITIAL_CHAPTERS),
-  saveChapter: (chapter: Chapter) => {
+  getChapters: (): Chapter[] => getStorageItem(STORAGE_KEYS.CHAPTERS, []),
+  saveChapter: async (chapter: Chapter): Promise<void> => {
     const list = DataService.getChapters();
     const idx = list.findIndex((c) => c.id === chapter.id);
     if (idx >= 0) list[idx] = chapter;
     else list.push(chapter);
-    setStorageItem(STORAGE_KEYS.CHAPTERS, list);
+    await setStorageItem(STORAGE_KEYS.CHAPTERS, list);
   },
 
   getMaterials: (): StudyMaterial[] => getStorageItem(STORAGE_KEYS.MATERIALS, []),
-  saveMaterial: (mat: StudyMaterial) => {
+  saveMaterial: async (mat: StudyMaterial): Promise<void> => {
     const list = DataService.getMaterials();
     const idx = list.findIndex((m) => m.id === mat.id);
     if (idx >= 0) list[idx] = mat;
     else list.unshift(mat);
-    setStorageItem(STORAGE_KEYS.MATERIALS, list);
-    DataService.logActivity('Teacher', 'Upload Material', mat.title);
+    await setStorageItem(STORAGE_KEYS.MATERIALS, list);
+    await DataService.logActivity('Teacher', 'Upload Material', mat.title);
   },
-  deleteMaterial: (id: string) => {
+  getUploadedDocuments: (): UploadedDocument[] =>
+    getStorageItem(STORAGE_KEYS.UPLOADED_DOCUMENTS, []),
+  saveUploadedDocument: async (document: UploadedDocument): Promise<void> => {
+    const list = DataService.getUploadedDocuments();
+    await setStorageItem(STORAGE_KEYS.UPLOADED_DOCUMENTS, [document, ...list]);
+  },
+  deleteMaterial: async (id: string): Promise<void> => {
     const list = DataService.getMaterials().filter((m) => m.id !== id);
-    setStorageItem(STORAGE_KEYS.MATERIALS, list);
+    await setStorageItem(STORAGE_KEYS.MATERIALS, list);
   },
 
   // Questions / Question Bank
   getQuestions: (): Question[] => getStorageItem(STORAGE_KEYS.QUESTIONS, []),
-  saveQuestion: (q: Question) => {
+  saveQuestion: async (q: Question): Promise<void> => {
     const list = DataService.getQuestions();
     const idx = list.findIndex((item) => item.id === q.id);
     if (idx >= 0) list[idx] = q;
     else list.unshift(q);
-    setStorageItem(STORAGE_KEYS.QUESTIONS, list);
+    await setStorageItem(STORAGE_KEYS.QUESTIONS, list);
   },
-  bulkSaveQuestions: (newQuestions: Question[]) => {
+  bulkSaveQuestions: async (newQuestions: Question[]): Promise<void> => {
     const list = DataService.getQuestions();
     newQuestions.forEach((q) => {
       const idx = list.findIndex((item) => item.id === q.id);
       if (idx >= 0) list[idx] = q;
       else list.unshift(q);
     });
-    setStorageItem(STORAGE_KEYS.QUESTIONS, list);
+    await setStorageItem(STORAGE_KEYS.QUESTIONS, list);
   },
-  deleteQuestion: (id: string) => {
+  deleteQuestion: async (id: string): Promise<void> => {
     const list = DataService.getQuestions().filter((q) => q.id !== id);
-    setStorageItem(STORAGE_KEYS.QUESTIONS, list);
+    await setStorageItem(STORAGE_KEYS.QUESTIONS, list);
   },
 
   // Tests & Submissions
   getTests: (): Test[] => getStorageItem(STORAGE_KEYS.TESTS, []),
-  saveTest: (test: Test) => {
+  saveTest: async (test: Test): Promise<void> => {
     const list = DataService.getTests();
     const idx = list.findIndex((t) => t.id === test.id);
     if (idx >= 0) list[idx] = test;
     else list.unshift(test);
-    setStorageItem(STORAGE_KEYS.TESTS, list);
-    DataService.logActivity('Teacher', 'Save Test', test.title);
+    await setStorageItem(STORAGE_KEYS.TESTS, list);
+    await DataService.logActivity('Teacher', 'Save Test', test.title);
   },
-  deleteTest: (id: string) => {
+  deleteTest: async (id: string): Promise<void> => {
     const list = DataService.getTests().filter((t) => t.id !== id);
-    setStorageItem(STORAGE_KEYS.TESTS, list);
+    await setStorageItem(STORAGE_KEYS.TESTS, list);
   },
 
   getSubmissions: (): TestSubmission[] => getStorageItem(STORAGE_KEYS.SUBMISSIONS, []),
-  saveSubmission: (sub: TestSubmission) => {
+  saveSubmission: async (sub: TestSubmission): Promise<void> => {
     const list = DataService.getSubmissions();
+    const currentUser = DataService.getUsers().find((item) => item.id === auth.currentUser?.uid);
+    if (
+      currentUser?.role === 'student' &&
+      list.some((item) => item.testId === sub.testId && item.studentId === sub.studentId)
+    ) {
+      throw new Error('A submission for this test has already been saved. Contact your teacher if you need help.');
+    }
     const idx = list.findIndex((s) => s.id === sub.id || (s.testId === sub.testId && s.studentId === sub.studentId));
     if (idx >= 0) list[idx] = sub;
     else list.unshift(sub);
-    setStorageItem(STORAGE_KEYS.SUBMISSIONS, list);
-    DataService.logActivity('Student', 'Exam Submitted', `${sub.studentName} - ${sub.testTitle}`);
+    await setStorageItem(STORAGE_KEYS.SUBMISSIONS, list);
   },
 
   // Assignments
   getAssignments: (): Assignment[] => getStorageItem(STORAGE_KEYS.ASSIGNMENTS, []),
-  saveAssignment: (asg: Assignment) => {
+  saveAssignment: async (asg: Assignment): Promise<void> => {
     const list = DataService.getAssignments();
     const idx = list.findIndex((a) => a.id === asg.id);
     if (idx >= 0) list[idx] = asg;
     else list.unshift(asg);
-    setStorageItem(STORAGE_KEYS.ASSIGNMENTS, list);
-    DataService.logActivity('Teacher', 'Create Assignment', asg.title);
+    await setStorageItem(STORAGE_KEYS.ASSIGNMENTS, list);
+    await DataService.logActivity('Teacher', 'Create Assignment', asg.title);
   },
-  deleteAssignment: (id: string) => {
+  deleteAssignment: async (id: string): Promise<void> => {
     const list = DataService.getAssignments().filter((a) => a.id !== id);
-    setStorageItem(STORAGE_KEYS.ASSIGNMENTS, list);
+    await setStorageItem(STORAGE_KEYS.ASSIGNMENTS, list);
   },
 
   getAssignmentSubmissions: (): AssignmentSubmission[] =>
     getStorageItem(STORAGE_KEYS.ASSIGNMENT_SUBMISSIONS, []),
-  saveAssignmentSubmission: (sub: AssignmentSubmission) => {
+  saveAssignmentSubmission: async (sub: AssignmentSubmission): Promise<void> => {
     const list = DataService.getAssignmentSubmissions();
     const idx = list.findIndex(
       (s) => s.id === sub.id || (s.assignmentId === sub.assignmentId && s.studentId === sub.studentId)
     );
     if (idx >= 0) list[idx] = sub;
     else list.unshift(sub);
-    setStorageItem(STORAGE_KEYS.ASSIGNMENT_SUBMISSIONS, list);
-    DataService.logActivity('Student/Teacher', 'Assignment Updated', `${sub.studentName} - ${sub.assignmentTitle}`);
+    await setStorageItem(STORAGE_KEYS.ASSIGNMENT_SUBMISSIONS, list);
   },
 
   // Notifications
   getNotifications: (): NotificationItem[] => getStorageItem(STORAGE_KEYS.NOTIFICATIONS, []),
-  addNotification: (notif: NotificationItem) => {
+  addNotification: async (notif: NotificationItem): Promise<void> => {
     const list = DataService.getNotifications();
     list.unshift(notif);
-    setStorageItem(STORAGE_KEYS.NOTIFICATIONS, list);
+    await setStorageItem(STORAGE_KEYS.NOTIFICATIONS, list);
   },
-  markNotificationRead: (id: string) => {
-    const list = DataService.getNotifications().map((n) => (n.id === id ? { ...n, isRead: true } : n));
-    setStorageItem(STORAGE_KEYS.NOTIFICATIONS, list);
+  markNotificationRead: async (id: string): Promise<void> => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) throw new Error('Sign in before updating notification status.');
+    await updateDoc(doc(db, 'notifications', id), new FieldPath('isReadBy', uid), true);
+    const list = DataService.getNotifications().map((item) =>
+      item.id === id
+        ? { ...item, isRead: true, isReadBy: { ...item.isReadBy, [uid]: true } }
+        : item
+    );
+    FirebaseDataStore.replaceCache(STORAGE_KEYS.NOTIFICATIONS, list);
   },
 
   // Audit Logs
   getAuditLogs: (): AuditLog[] => getStorageItem(STORAGE_KEYS.AUDIT_LOGS, []),
-  logActivity: (actor: string, action: string, target: string, details?: string) => {
+  logActivity: async (
+    actor: string,
+    action: string,
+    target: string,
+    details?: string
+  ): Promise<void> => {
     const logs = DataService.getAuditLogs();
+    const reference = doc(collection(db, 'audit_logs'));
     const entry: AuditLog = {
-      id: 'log-' + Date.now(),
+      id: reference.id,
       actor,
       action,
       target,
@@ -555,124 +451,57 @@ export const DataService = {
     };
     logs.unshift(entry);
     if (logs.length > 100) logs.pop();
-    setStorageItem(STORAGE_KEYS.AUDIT_LOGS, logs);
+    await setDoc(reference, entry);
+    FirebaseDataStore.replaceCache(STORAGE_KEYS.AUDIT_LOGS, logs);
   },
 
   // Settings
   getSettings: (): CentreSettings => getStorageItem(STORAGE_KEYS.SETTINGS, DEFAULT_SETTINGS),
-  saveSettings: (settings: CentreSettings) => {
-    setStorageItem(STORAGE_KEYS.SETTINGS, settings);
+  saveSettings: async (settings: CentreSettings): Promise<void> => {
+    await setStorageItem(STORAGE_KEYS.SETTINGS, settings);
+    CloudinaryService.saveConfig({
+      cloudName: settings.cloudinaryCloudName || '',
+      uploadPreset: settings.cloudinaryUploadPreset || '',
+    });
   },
 
   // Registration & Admission Requests (Self-Service with Admin Approval)
   getRegistrationRequests: (): RegistrationRequest[] =>
     getStorageItem(STORAGE_KEYS.REGISTRATION_REQUESTS, []),
 
-  saveRegistrationRequest: (req: RegistrationRequest) => {
-    const list = DataService.getRegistrationRequests();
-    const idx = list.findIndex((r) => r.id === req.id);
-    if (idx >= 0) list[idx] = req;
-    else list.unshift(req);
-    setStorageItem(STORAGE_KEYS.REGISTRATION_REQUESTS, list);
-    DataService.logActivity('System', 'Registration Request Submitted', `${req.name} (${req.type})`);
+  rejectRegistrationRequest: async (id: string, notes?: string): Promise<void> => {
+    await FirebaseFunctionsService.reviewRegistrationRequest(id, 'reject', notes);
+    const list = DataService.getRegistrationRequests().map((r) =>
+      r.id === id
+        ? { ...r, status: 'rejected' as const, adminNotes: notes || 'Application rejected by administration.' }
+        : r
+    );
+    FirebaseDataStore.replaceCache(STORAGE_KEYS.REGISTRATION_REQUESTS, list);
+    await DataService.logActivity('Admin', 'Registration Rejected', `Request ${id}`);
   },
 
-  deleteRegistrationRequest: (id: string) => {
-    const list = DataService.getRegistrationRequests().filter((r) => r.id !== id);
-    setStorageItem(STORAGE_KEYS.REGISTRATION_REQUESTS, list);
-  },
-
-  rejectRegistrationRequest: (id: string, notes?: string) => {
-    const list = DataService.getRegistrationRequests().map((r) => {
-      if (r.id === id) {
-        return { ...r, status: 'rejected' as const, adminNotes: notes || 'Application rejected by administration.' };
-      }
-      return r;
-    });
-    setStorageItem(STORAGE_KEYS.REGISTRATION_REQUESTS, list);
-    DataService.logActivity('Admin', 'Registration Rejected', `Request ${id}`);
-  },
-
-  approveRegistrationRequest: (id: string): { success: boolean; message: string; recordId?: string } => {
-    const list = DataService.getRegistrationRequests();
-    const req = list.find((r) => r.id === id);
-    if (!req) return { success: false, message: 'Request not found' };
-
-    if (req.type === 'student') {
-      const studentId = DataService.generateNextStudentId();
-
-      const newStudent: StudentProfile = {
-        id: 'std-' + Date.now(),
-        studentId,
-        name: req.name,
-        photo: req.photo || '',
-        dob: '2010-01-01',
-        gender: 'Male',
-        parentName: req.parentName || 'Parent / Guardian',
-        parentContact: req.parentContact || req.phone,
-        studentContact: req.phone,
-        email: req.email.toLowerCase().trim(),
-        residentialAddress: req.residentialAddress || 'Tuition Academy Catchment Area',
-        schoolName: req.schoolName || 'Partner High School',
-        studyingClass: req.studyingClass || 'Class 10',
-        boardSyllabus: req.boardSyllabus || 'CBSE',
-        groupSpecialization: req.groupSpecialization || '',
-        academicYear: '2026-2027',
-        tuitionBatch: req.tuitionBatch || 'Morning Batch A',
-        enrolledSubjects: req.enrolledSubjects || ['Science (Physics, Chem, Bio)', 'Mathematics'],
-        admissionDate: new Date().toISOString().split('T')[0],
-        upcomingExamDates: [{ examName: 'Mid-Term Assessment', date: '2026-12-15' }],
-        isActive: true,
-      };
-
-      DataService.saveStudent(newStudent);
-      const studentPassword = req.password || DEFAULT_STUDENT_PASSWORD;
-      DataService.setPassword(newStudent.email, studentPassword);
-      DataService.setPassword(newStudent.studentId, studentPassword);
-      DataService.setPassword(newStudent.studentId.toLowerCase(), studentPassword);
-
-      // Mark approved
-      req.status = 'approved';
-      setStorageItem(STORAGE_KEYS.REGISTRATION_REQUESTS, list);
-      DataService.logActivity('Admin', 'Approved Student Admission', `${req.name} (${studentId})`);
-      return { success: true, message: `Approved! Assigned Student ID: ${studentId}`, recordId: studentId };
-    } else {
-      // Teacher approval
-      const teacherCount = DataService.getTeachers().length + 1;
-      const teacherId = `TCH-${String(teacherCount).padStart(3, '0')}`;
-
-      const newTeacher: TeacherProfile = {
-        id: 'tch-' + Date.now(),
-        teacherId,
-        name: req.name,
-        email: req.email.toLowerCase().trim(),
-        phone: req.phone,
-        photo: req.photo || '',
-        subjectsTaught: req.subjectsTaught || ['Science', 'Mathematics'],
-        assignedBatches: [req.tuitionBatch || 'Morning Batch A'],
-        qualifications: req.qualifications || 'B.Sc, B.Ed Faculty Mentor',
-        joinedDate: new Date().toISOString().split('T')[0],
-        isActive: true,
-      };
-
-      DataService.saveTeacher(newTeacher);
-      const teacherPassword = req.password || 'Teacher@123';
-      DataService.setPassword(newTeacher.email, teacherPassword);
-
-      req.status = 'approved';
-      setStorageItem(STORAGE_KEYS.REGISTRATION_REQUESTS, list);
-      DataService.logActivity('Admin', 'Approved Staff Appointment', `${req.name} (${teacherId})`);
-      return { success: true, message: `Approved! Assigned Staff ID: ${teacherId}`, recordId: teacherId };
-    }
+  approveRegistrationRequest: async (
+    id: string
+  ): Promise<{ success: boolean; message: string; recordId?: string }> => {
+    const result = await FirebaseFunctionsService.reviewRegistrationRequest(id, 'approve');
+    const uid = auth.currentUser?.uid;
+    if (!uid) throw new Error('Administrator authentication was lost. Sign in again.');
+    await DataService.initializeFromFirebase('admin', uid);
+    await DataService.logActivity('Admin', 'Registration Approved', `Request ${id}`);
+    return {
+      success: true,
+      message: `Approved! Assigned ID: ${result.id || result.profileId}`,
+      recordId: result.id || result.profileId,
+    };
   },
 
   // QR Code Instant Attendance Marking
-  markAttendanceViaQR: (
+  markAttendanceViaQR: async (
     studentId: string,
     status: AttendanceStatus = 'present',
     markedBy: string = 'Staff (QR Scanner)',
     remarks: string = 'Verified & Scanned via Student QR Badge'
-  ): { success: boolean; message: string; record?: AttendanceRecord; student?: StudentProfile } => {
+  ): Promise<{ success: boolean; message: string; record?: AttendanceRecord; student?: StudentProfile }> => {
     const student = DataService.getStudentById(studentId);
     if (!student) {
       return { success: false, message: `No student found matching ID "${studentId}".` };
@@ -695,8 +524,8 @@ export const DataService = {
       markedAt: new Date().toLocaleString(),
     };
 
-    DataService.markAttendance(record);
-    DataService.logActivity(
+    await DataService.markAttendance(record);
+    await DataService.logActivity(
       markedBy,
       'QR Attendance Recorded',
       `${student.name} (${student.studentId}) marked ${status.toUpperCase()} at ${nowTime}`

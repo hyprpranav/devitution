@@ -8,11 +8,8 @@ import {
   CalendarCheck,
   ClipboardList,
   Sparkles,
-  BookOpen,
   FileSpreadsheet,
-  CheckCircle2,
   Clock,
-  ArrowRight,
   PlusCircle,
 } from 'lucide-react';
 
@@ -28,12 +25,18 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onNavigate }
   const attendance = DataService.getAttendance();
   const tests = DataService.getTests();
   const submissions = DataService.getSubmissions();
-  const assignments = DataService.getAssignments();
 
   const todayStr = new Date().toISOString().split('T')[0];
   const todayAttendance = attendance.filter((a) => a.date === todayStr);
   const presentCount = todayAttendance.filter((a) => a.status === 'present').length;
   const pendingSubs = submissions.filter((s) => s.status === 'pending_evaluation');
+  const studentGroups = Object.values(students.reduce<Record<string, { batch: string; studyingClass: string; count: number }>>((groups, student) => {
+    const batch = student.tuitionBatch || 'Batch not assigned';
+    const key = `${batch}-${student.studyingClass}`;
+    groups[key] = groups[key] || { batch, studyingClass: student.studyingClass, count: 0 };
+    groups[key].count += 1;
+    return groups;
+  }, {}));
 
   return (
     <div className="space-y-6">
@@ -91,7 +94,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onNavigate }
             </div>
           </div>
           <h3 className="text-2xl font-bold text-slate-900 dark:text-white mt-2">{students.length}</h3>
-          <p className="text-[11px] text-slate-400 mt-0.5">Assigned Class 10 & 12</p>
+          <p className="text-[11px] text-slate-400 mt-0.5">Student profiles from Firebase</p>
         </div>
 
         <div
@@ -105,7 +108,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onNavigate }
             </div>
           </div>
           <h3 className="text-2xl font-bold text-slate-900 dark:text-white mt-2">{presentCount}</h3>
-          <p className="text-[11px] text-slate-400 mt-0.5">Morning & Evening Batches</p>
+          <p className="text-[11px] text-slate-400 mt-0.5">Attendance records for today</p>
         </div>
 
         <div
@@ -157,7 +160,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onNavigate }
           </div>
 
           <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
-            {submissions.slice(0, 4).map((sub) => (
+            {pendingSubs.slice(0, 4).map((sub) => (
               <div key={sub.id} className="py-3 flex items-center justify-between">
                 <div>
                   <p className="font-bold text-slate-900 dark:text-white">{sub.studentName}</p>
@@ -177,6 +180,9 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onNavigate }
                 </div>
               </div>
             ))}
+            {pendingSubs.length === 0 && (
+              <p className="py-4 text-slate-400">No submissions are waiting for evaluation.</p>
+            )}
           </div>
         </div>
 
@@ -185,38 +191,24 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onNavigate }
           <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
             <h3 className="font-bold text-slate-900 dark:text-white text-sm">
-              Today's Teaching Batches & Sessions
+              Registered Student Batches
             </h3>
           </div>
 
           <div className="space-y-3 text-xs">
-            <div className="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <div>
-                <span className="font-bold text-slate-900 dark:text-white block">
-                  Morning Batch A – Class 10 Science
-                </span>
-                <span className="text-[11px] text-slate-400">
-                  06:00 AM - 07:30 AM • Optics & Lens Ray Diagrams
-                </span>
+            {studentGroups.map((group) => (
+              <div key={`${group.batch}-${group.studyingClass}`} className="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                <div>
+                  <span className="font-bold text-slate-900 dark:text-white block">
+                    {group.batch} — {group.studyingClass}
+                  </span>
+                  <span className="text-[11px] text-slate-400">{group.count} registered students</span>
+                </div>
               </div>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">
-                Completed
-              </span>
-            </div>
-
-            <div className="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-100 dark:border-slate-800 flex items-center justify-between">
-              <div>
-                <span className="font-bold text-slate-900 dark:text-white block">
-                  Evening Batch B – Class 12 Physics
-                </span>
-                <span className="text-[11px] text-slate-400">
-                  05:30 PM - 07:30 PM • Gauss Law Applications & Numericals
-                </span>
-              </div>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">
-                Upcoming
-              </span>
-            </div>
+            ))}
+            {studentGroups.length === 0 && (
+              <p className="p-4 text-slate-400">No student batches are available in Firebase.</p>
+            )}
           </div>
         </div>
       </div>

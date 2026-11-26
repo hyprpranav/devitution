@@ -11,22 +11,29 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
+    function hasUserData() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isRootAdmin() {
+      return isAuthenticated() &&
+        request.auth.token.email == 'devitution7@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
     function isAdmin() {
-      return isAuthenticated() && (
-        getUserData().role == 'admin' ||
-        request.auth.token.role == 'admin'
-      );
+      return isRootAdmin() ||
+        (hasUserData() && getUserData().role == 'admin' && getUserData().isActive != false);
     }
 
     function isTeacher() {
-      return isAuthenticated() && (
-        getUserData().role == 'teacher' ||
-        getUserData().role == 'admin'
-      );
+      return isAdmin() ||
+        (hasUserData() && getUserData().role == 'teacher' && getUserData().isActive != false);
     }
 
     function isStudent() {
-      return isAuthenticated() && getUserData().role == 'student';
+      return hasUserData() && getUserData().role == 'student' && getUserData().isActive != false;
     }
 
     function isOwner(userId) {
@@ -35,15 +42,40 @@ service cloud.firestore {
 
     // 1. Users collection
     match /users/{userId} {
-      allow read: if isAuthenticated();
-      allow create: if isAdmin() || !exists(/databases/$(database)/documents/users/$(request.auth.uid));
-      allow update: if isAdmin() || isOwner(userId);
-      allow delete: if isAdmin();
+      allow read: if isAdmin() || isOwner(userId);
+      allow create: if isAdmin() && (
+        request.resource.data.role == 'student' ||
+        request.resource.data.role == 'teacher' ||
+        (isRootAdmin() &&
+          request.resource.data.role == 'admin' &&
+          request.resource.data.email == 'devitution7@gmail.com' &&
+          request.resource.data.isPermanent == true)
+      );
+      allow update: if (
+        isAdmin() &&
+        resource.data.isPermanent != true &&
+        request.resource.data.role != 'admin'
+      ) || (
+        isRootAdmin() &&
+        userId == request.auth.uid &&
+        request.resource.data.role == 'admin' &&
+        request.resource.data.isPermanent == true &&
+        request.resource.data.email == 'devitution7@gmail.com' &&
+        request.resource.data.isActive == true
+      ) || (
+        isOwner(userId) &&
+        request.resource.data.role == resource.data.role &&
+        request.resource.data.isPermanent == resource.data.isPermanent
+      );
+      allow delete: if isAdmin() &&
+        resource.data.isPermanent != true &&
+        resource.data.email != 'devitution7@gmail.com';
     }
 
     // 2. Students profile collection
     match /students/{studentId} {
-      allow read: if isAuthenticated();
+      allow read: if isAdmin() || isTeacher() ||
+        (isStudent() && getUserData().studentId == resource.data.studentId);
       allow write: if isTeacher() || isAdmin();
     }
 
@@ -70,6 +102,10 @@ service cloud.firestore {
       allow write: if isTeacher() || isAdmin();
     }
 
+    match /uploaded_documents/{documentId} {
+      allow read, write: if isTeacher() || isAdmin();
+    }
+
     // 6. Question Bank
     match /question_bank/{questionId} {
       allow read: if isTeacher() || isAdmin();
@@ -78,8 +114,8 @@ service cloud.firestore {
 
     // 7. Tests & Examinations
     match /tests/{testId} {
-      // Students can read test metadata and questions only when test is published
-      allow read: if isAuthenticated();
+      allow read: if isTeacher() || isAdmin() ||
+        (isStudent() && resource.data.isPublished == true);
       allow write: if isTeacher() || isAdmin();
     }
 
@@ -87,9 +123,10 @@ service cloud.firestore {
     match /test_submissions/{submissionId} {
       // Students can only read and create their own submission
       allow read: if isTeacher() || isAdmin() || (
-        isAuthenticated() && resource.data.studentId == getUserData().studentId
+        isStudent() && resource.data.studentId == getUserData().studentId
       );
-      allow create: if isAuthenticated();
+      allow create: if isStudent() &&
+        request.resource.data.studentId == getUserData().studentId;
       // Only teachers and admins can evaluate / grade submissions
       allow update: if isTeacher() || isAdmin();
       allow delete: if isAdmin();
@@ -103,23 +140,36 @@ service cloud.firestore {
 
     match /assignment_submissions/{submissionId} {
       allow read: if isTeacher() || isAdmin() || (
-        isAuthenticated() && resource.data.studentId == getUserData().studentId
+        isStudent() && resource.data.studentId == getUserData().studentId
       );
-      allow create: if isAuthenticated();
-      allow update: if isTeacher() || isAdmin();
+      allow create: if isStudent() &&
+        request.resource.data.studentId == getUserData().studentId;
+      allow update: if isTeacher() || isAdmin() || (
+        isStudent() &&
+        resource.data.studentId == getUserData().studentId &&
+        request.resource.data.studentId == resource.data.studentId &&
+        resource.data.status != 'graded' &&
+        request.resource.data.status != 'graded'
+      );
       allow delete: if isAdmin();
     }
 
     // 10. Attendance Records
     match /attendance/{attendanceId} {
-      allow read: if isAuthenticated();
+      allow read: if isTeacher() || isAdmin() ||
+        (isStudent() && resource.data.studentId == getUserData().studentId);
       allow write: if isTeacher() || isAdmin();
     }
 
     // 11. Notifications
     match /notifications/{notificationId} {
       allow read: if isAuthenticated();
-      allow write: if isTeacher() || isAdmin();
+      allow create, delete: if isTeacher() || isAdmin();
+      allow update: if isTeacher() || isAdmin() || (
+        isStudent() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isReadBy']) &&
+        request.resource.data.isReadBy[request.auth.uid] == true
+      );
     }
 
     // 12. Centre Settings & Audit Logs
@@ -132,6 +182,15 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow create: if isAuthenticated();
       allow update, delete: if false; // Immutable audit log
+    }
+
+    match /registration_requests/{requestId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /counters/{counterId} {
+      allow read, write: if false;
     }
   }
 }

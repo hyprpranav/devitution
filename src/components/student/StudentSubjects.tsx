@@ -19,7 +19,7 @@ export const StudentSubjects: React.FC = () => {
 
   const student = DataService.getStudents().find(
     (s) => s.studentId === user?.studentId || s.email === user?.email
-  ) || DataService.getStudents()[0];
+  );
 
   // Enforce rule: Students see only subjects enrolled by them!
   const allSubjects = DataService.getSubjects();

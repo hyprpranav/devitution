@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Assignment, AssignmentSubmission } from '../../types';
 import { DataService } from '../../services/dataService';
+import { CloudinaryService } from '../../services/cloudinary';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -20,7 +21,7 @@ export const StudentAssignments: React.FC = () => {
 
   const student = DataService.getStudents().find(
     (s) => s.studentId === user?.studentId || s.email === user?.email
-  ) || DataService.getStudents()[0];
+  );
 
   const [assignments, setAssignments] = useState<Assignment[]>(() =>
     DataService.getAssignments().filter((a) => a.studyingClass === student?.studyingClass)
@@ -32,7 +33,9 @@ export const StudentAssignments: React.FC = () => {
 
   const [submittingTask, setSubmittingTask] = useState<Assignment | null>(null);
   const [answerText, setAnswerText] = useState('');
-  const [fileName, setFileName] = useState('');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [submissionError, setSubmissionError] = useState('');
 
   const refreshAll = () => {
     setAssignments(
@@ -51,32 +54,57 @@ export const StudentAssignments: React.FC = () => {
     setSubmittingTask(asg);
     const existing = getSubmission(asg.id);
     setAnswerText(existing?.submissionText || '');
-    setFileName(existing?.fileName || `${student?.name?.replace(/\s+/g, '_')}_HW.pdf`);
+    setSelectedFile(null);
+    setSubmissionError('');
   };
 
-  const handleSubmitAnswer = (e: React.FormEvent) => {
+  const handleSubmitAnswer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!submittingTask || !answerText.trim()) return;
+    if (!student || !user?.studentId) {
+      setSubmissionError('Your Firebase account is not linked to an active student profile.');
+      return;
+    }
 
-    const submission: AssignmentSubmission = {
-      id: 'asg-sub-' + Date.now(),
+    setIsSaving(true);
+    setSubmissionError('');
+    try {
+      const existing = getSubmission(submittingTask.id);
+      let fileUrl = existing?.fileUrl;
+      let fileName = existing?.fileName;
+      if (selectedFile) {
+        const upload = await CloudinaryService.uploadFile(selectedFile, 'devitution_assignment_submissions');
+        if (!upload.success || !upload.secureUrl) {
+          throw new Error(upload.error || 'Cloudinary did not return an assignment file URL.');
+        }
+        fileUrl = upload.secureUrl;
+        fileName = upload.originalFilename;
+      }
+
+      const submission: AssignmentSubmission = {
+      id: existing?.id || 'asg-sub-' + Date.now(),
       assignmentId: submittingTask.id,
       assignmentTitle: submittingTask.title,
       subjectName: submittingTask.subjectName,
-      studentId: student?.studentId || 'DEV-2026-001',
-      studentName: student?.name || 'Student',
+      studentId: student.studentId,
+      studentName: student.name,
       submissionText: answerText,
       fileName,
-      fileUrl: 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
+      fileUrl,
       submittedAt: new Date().toLocaleString(),
       status: 'submitted',
       totalMarks: submittingTask.totalMarks,
-    };
+      };
 
-    DataService.saveAssignmentSubmission(submission);
-    setSubmittingTask(null);
-    refreshAll();
-    alert('Assignment submitted successfully for teacher grading!');
+      await DataService.saveAssignmentSubmission(submission);
+      setSubmittingTask(null);
+      refreshAll();
+      alert('Assignment submitted successfully for teacher grading!');
+    } catch (error) {
+      setSubmissionError(error instanceof Error ? error.message : 'Assignment could not be saved to Firebase.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -157,6 +185,7 @@ export const StudentAssignments: React.FC = () => {
               <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
                 <button
                   onClick={() => handleOpenSubmit(asg)}
+                  disabled={isGraded}
                   className={`w-full flex items-center justify-center gap-2 py-2.5 text-xs font-bold rounded-xl transition-colors ${
                     isSubmitted
                       ? 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300'
@@ -164,7 +193,7 @@ export const StudentAssignments: React.FC = () => {
                   }`}
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>{isSubmitted ? 'Edit / Resubmit Answer' : 'Submit Assignment'}</span>
+                  <span>{isGraded ? 'Submission Graded' : isSubmitted ? 'Edit / Resubmit Answer' : 'Submit Assignment'}</span>
                 </button>
               </div>
             </div>
@@ -199,15 +228,26 @@ export const StudentAssignments: React.FC = () => {
               </div>
 
               <div>
-                <label className="block font-semibold mb-1">Simulated Attachment File Name (PDF / Image)</label>
+                <label className="block font-semibold mb-1">Attach a PDF or image (optional)</label>
                 <input
-                  type="text"
-                  value={fileName}
-                  onChange={(e) => setFileName(e.target.value)}
-                  placeholder="Homework_Scan.pdf"
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-mono"
+                  type="file"
+                  accept=".pdf,image/*"
+                  onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
                 />
+                {getSubmission(submittingTask.id)?.fileUrl && !selectedFile && (
+                  <a
+                    href={getSubmission(submittingTask.id)?.fileUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-1 inline-block text-indigo-600 underline"
+                  >
+                    {getSubmission(submittingTask.id)?.fileName || 'View uploaded submission'}
+                  </a>
+                )}
               </div>
+
+              {submissionError && <p role="alert" className="text-rose-600">{submissionError}</p>}
 
               <div className="pt-2 flex justify-end gap-2">
                 <button
@@ -219,10 +259,11 @@ export const StudentAssignments: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="flex items-center gap-1.5 px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-md"
+                  disabled={isSaving}
+                  className="flex items-center gap-1.5 px-5 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold rounded-xl shadow-md"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>Submit to Teacher</span>
+                  <span>{isSaving ? 'Saving...' : 'Submit to Teacher'}</span>
                 </button>
               </div>
             </form>

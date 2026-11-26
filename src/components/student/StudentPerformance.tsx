@@ -20,7 +20,7 @@ export const StudentPerformance: React.FC = () => {
 
   const student = DataService.getStudents().find(
     (s) => s.studentId === user?.studentId || s.email === user?.email
-  ) || DataService.getStudents()[0];
+  );
 
   const submissions = DataService.getSubmissions().filter(
     (s) => s.studentId === student?.studentId
@@ -30,7 +30,7 @@ export const StudentPerformance: React.FC = () => {
 
   const totalScore = submissions.reduce((acc, curr) => acc + curr.score, 0);
   const totalPossible = submissions.reduce((acc, curr) => acc + curr.totalMarks, 0);
-  const avgPercentage = totalPossible > 0 ? Math.round((totalScore / totalPossible) * 100) : 92;
+  const avgPercentage = totalPossible > 0 ? Math.round((totalScore / totalPossible) * 100) : 0;
 
   const highestScore = submissions.reduce((max, curr) => Math.max(max, curr.score), 0);
 
@@ -40,7 +40,11 @@ export const StudentPerformance: React.FC = () => {
   const presentCount = attendanceRecords.filter((a) => a.status === 'present').length;
   const attendanceRate = attendanceRecords.length > 0
     ? Math.round((presentCount / attendanceRecords.length) * 100)
-    : 95;
+    : 0;
+
+  if (!student) {
+    return <p role="alert" className="p-4 rounded-xl bg-amber-50 text-amber-800">Your Firebase student profile is not linked to this account. Contact staff.</p>;
+  }
 
   return (
     <div className="space-y-6">
@@ -73,7 +77,7 @@ export const StudentPerformance: React.FC = () => {
           <h3 className="text-2xl font-extrabold text-indigo-600 dark:text-indigo-400 mt-2">
             {avgPercentage}%
           </h3>
-          <p className="text-[11px] text-slate-400 mt-0.5">Grade A+ (Distinction)</p>
+          <p className="text-[11px] text-slate-400 mt-0.5">Based on completed tests</p>
         </div>
 
         <div className="p-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-xs">

@@ -27,11 +27,12 @@ export const AttendanceManager: React.FC = () => {
   const { user } = useAuth();
 
   const students = DataService.getStudents();
+  const availableBatches = [...new Set(students.map((student) => student.tuitionBatch).filter((batch): batch is string => !!batch))];
   const [attendanceList, setAttendanceList] = useState<AttendanceRecord[]>(() => DataService.getAttendance());
 
   // Date and Batch Selectors
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split('T')[0]);
-  const [selectedBatch, setSelectedBatch] = useState('Morning Batch A (6:00 AM - 7:30 AM)');
+  const [selectedBatch, setSelectedBatch] = useState('ALL');
   const [activeTab, setActiveTab] = useState<'marking' | 'history' | 'qr'>('marking');
 
   // Search in history
@@ -51,24 +52,26 @@ export const AttendanceManager: React.FC = () => {
   // Map students to today's record or default
   const getStudentStatus = (studentId: string): AttendanceRecord => {
     const existing = attendanceList.find(
-      (a) => a.date === selectedDate && (a.studentId === studentId || a.studentId === studentId)
+      (a) => a.date === selectedDate && a.studentId === studentId
     );
 
     if (existing) return existing;
 
     const student = students.find((s) => s.studentId === studentId || s.id === studentId);
+    if (!student) throw new Error(`Student "${studentId}" is not available in Firebase.`);
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     return {
       id: `att-${selectedDate}-${studentId}`,
       date: selectedDate,
       studentId,
-      studentName: student?.name || 'Student',
-      studyingClass: student?.studyingClass || 'Class 10',
-      batch: student?.tuitionBatch || selectedBatch,
+      studentName: student.name,
+      studyingClass: student.studyingClass,
+      batch: student.tuitionBatch || '',
       status: 'present',
-      arrivalTime: '06:00 AM',
-      departureTime: '07:30 AM',
+      arrivalTime: nowTime,
+      departureTime: '',
       remarks: '',
-      markedBy: user?.name || 'Staff',
+      markedBy: user?.name || '',
       markedAt: new Date().toLocaleString(),
     };
   };
@@ -90,6 +93,7 @@ export const AttendanceManager: React.FC = () => {
       (s) => s.isActive && (newBatch === 'ALL' || s.tuitionBatch === newBatch)
     );
     const map: Record<string, AttendanceRecord> = {};
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     relevantStudents.forEach((s) => {
       const existing = attendanceList.find((a) => a.date === newDate && a.studentId === s.studentId);
       if (existing) {
@@ -101,12 +105,12 @@ export const AttendanceManager: React.FC = () => {
           studentId: s.studentId,
           studentName: s.name,
           studyingClass: s.studyingClass,
-          batch: s.tuitionBatch,
+          batch: s.tuitionBatch || '',
           status: 'present',
-          arrivalTime: '06:00 AM',
-          departureTime: '07:30 AM',
+          arrivalTime: nowTime,
+          departureTime: '',
           remarks: '',
-          markedBy: user?.name || 'Staff',
+          markedBy: user?.name || '',
           markedAt: new Date().toLocaleString(),
         };
       }
@@ -140,22 +144,27 @@ export const AttendanceManager: React.FC = () => {
 
   const handleMarkAll = (status: AttendanceStatus) => {
     const updated: Record<string, AttendanceRecord> = {};
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     batchStudents.forEach((s) => {
       const cur = localRecords[s.studentId] || getStudentStatus(s.studentId);
       updated[s.studentId] = {
         ...cur,
         status,
-        arrivalTime: status === 'absent' ? '-' : cur.arrivalTime || '06:00 AM',
+        arrivalTime: status === 'absent' ? '-' : cur.arrivalTime || nowTime,
       };
     });
     setLocalRecords(updated);
   };
 
-  const handleSaveAll = () => {
+  const handleSaveAll = async () => {
     const recordsToSave = Object.values(localRecords);
-    DataService.bulkMarkAttendance(recordsToSave);
-    setAttendanceList(DataService.getAttendance());
-    alert(language === 'ta' ? 'வருகைப் பதிவு வெற்றிகரமாக சேமிக்கப்பட்டது!' : 'Daily attendance saved successfully!');
+    try {
+      await DataService.bulkMarkAttendance(recordsToSave);
+      setAttendanceList(DataService.getAttendance());
+      alert(language === 'ta' ? 'வருகைப் பதிவு வெற்றிகரமாக சேமிக்கப்பட்டது!' : 'Daily attendance saved successfully!');
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Attendance could not be saved to Firebase.');
+    }
   };
 
   // Metrics for current view
@@ -167,7 +176,7 @@ export const AttendanceManager: React.FC = () => {
   const rate = totalCount > 0 ? Math.round(((presentCount + lateCount * 0.5) / totalCount) * 100) : 100;
 
   // QR Code check-in handler
-  const handleQrSubmit = (e: React.FormEvent) => {
+  const handleQrSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!qrInputId) return;
 
@@ -187,7 +196,7 @@ export const AttendanceManager: React.FC = () => {
       studentId: student.studentId,
       studentName: student.name,
       studyingClass: student.studyingClass,
-      batch: student.tuitionBatch,
+      batch: student.tuitionBatch || '',
       status: 'present',
       arrivalTime: nowTime,
       departureTime: '',
@@ -196,11 +205,15 @@ export const AttendanceManager: React.FC = () => {
       markedAt: new Date().toLocaleString(),
     };
 
-    DataService.markAttendance(record);
-    setAttendanceList(DataService.getAttendance());
-    setQrScanSuccess(`Checked In: ${student.name} (${student.studentId}) at ${nowTime}`);
-    setQrInputId('');
-    setTimeout(() => setQrScanSuccess(null), 3000);
+    try {
+      await DataService.markAttendance(record);
+      setAttendanceList(DataService.getAttendance());
+      setQrScanSuccess(`Checked In: ${student.name} (${student.studentId}) at ${nowTime}`);
+      setQrInputId('');
+      setTimeout(() => setQrScanSuccess(null), 3000);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Attendance could not be saved to Firebase.');
+    }
   };
 
   const handleExportCSV = () => {
@@ -333,8 +346,7 @@ export const AttendanceManager: React.FC = () => {
                   onChange={(e) => handleBatchOrDateChange(selectedDate, e.target.value)}
                   className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-indigo-500"
                 >
-                  <option value="Morning Batch A (6:00 AM - 7:30 AM)">Morning Batch A (6:00 AM - 7:30 AM)</option>
-                  <option value="Evening Batch B (5:30 PM - 7:30 PM)">Evening Batch B (5:30 PM - 7:30 PM)</option>
+                  {availableBatches.map((batch) => <option key={batch} value={batch}>{batch}</option>)}
                   <option value="ALL">All Batches</option>
                 </select>
               </div>
@@ -630,7 +642,7 @@ export const AttendanceManager: React.FC = () => {
 
           {/* Helper tags */}
           <div className="pt-4 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-400">
-            <span>Quick Test Sample IDs:</span>
+            <span>Choose a registered student:</span>
             <div className="flex justify-center gap-2 mt-2">
               {students.slice(0, 3).map((s) => (
                 <button

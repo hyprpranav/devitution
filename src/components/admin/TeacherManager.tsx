@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { TeacherProfile } from '../../types';
 import { DataService } from '../../services/dataService';
+import { sendPasswordResetEmail } from 'firebase/auth';
+import { auth } from '../../services/firebase';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { PhotoUploadInput } from '../common/PhotoUploadInput';
 import {
@@ -22,6 +24,8 @@ export const TeacherManager: React.FC = () => {
   const [teachers, setTeachers] = useState<TeacherProfile[]>(() => DataService.getTeachers());
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingTeacher, setEditingTeacher] = useState<TeacherProfile | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
   const emptyForm: TeacherProfile = {
     id: '',
@@ -29,10 +33,10 @@ export const TeacherManager: React.FC = () => {
     name: '',
     email: '',
     phone: '',
-    photo: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=200',
-    subjectsTaught: ['Science (Physics, Chem, Bio)'],
-    assignedBatches: ['Morning Batch A (6:00 AM - 7:30 AM)'],
-    qualifications: 'M.Sc., B.Ed.',
+    photo: '',
+    subjectsTaught: [],
+    assignedBatches: [],
+    qualifications: '',
     joinedDate: new Date().toISOString().split('T')[0],
     isActive: true,
   };
@@ -58,32 +62,58 @@ export const TeacherManager: React.FC = () => {
     setIsAddModalOpen(true);
   };
 
-  const handleToggleActive = (tch: TeacherProfile) => {
+  const handleToggleActive = async (tch: TeacherProfile) => {
     const updated = { ...tch, isActive: !tch.isActive };
-    DataService.saveTeacher(updated);
-    refreshList();
-  };
-
-  const handleDelete = (id: string, name: string) => {
-    if (window.confirm(`Are you sure you want to remove teacher "${name}"?`)) {
-      DataService.deleteTeacher(id);
+    setSaving(true);
+    setError('');
+    try {
+      await DataService.provisionTeacherAccount(updated);
       refreshList();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Failed to update teacher in Firebase.');
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleSaveTeacher = (e: React.FormEvent) => {
+  const handleDelete = async (id: string, name: string) => {
+    if (window.confirm(`Are you sure you want to remove teacher "${name}"?`)) {
+      setSaving(true);
+      setError('');
+      try {
+        await DataService.deleteTeacher(id);
+        refreshList();
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : 'Failed to delete teacher from Firebase.');
+      } finally {
+        setSaving(false);
+      }
+    }
+  };
+
+  const handleSaveTeacher = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSaving(true);
+    setError('');
     const teacherToSave: TeacherProfile = {
       ...formData,
       id: formData.id || 'tch-' + Date.now(),
     };
-    DataService.saveTeacher(teacherToSave);
-    setIsAddModalOpen(false);
-    refreshList();
+    try {
+      const { created } = await DataService.provisionTeacherAccount(teacherToSave);
+      if (created) await sendPasswordResetEmail(auth, teacherToSave.email);
+      setIsAddModalOpen(false);
+      refreshList();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Failed to save teacher in Firebase.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <div className="space-y-6">
+      {error && <div role="alert" className="p-3 rounded-xl bg-rose-50 text-rose-700 text-xs">{error}</div>}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>

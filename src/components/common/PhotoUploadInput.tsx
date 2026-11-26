@@ -16,6 +16,7 @@ export const PhotoUploadInput: React.FC<PhotoUploadInputProps> = ({
   subLabel = '(Optional — can be taken or uploaded later)',
 }) => {
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
   const [showCameraModal, setShowCameraModal] = useState(false);
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -27,26 +28,15 @@ export const PhotoUploadInput: React.FC<PhotoUploadInputProps> = ({
     if (!file) return;
 
     setIsUploading(true);
+    setUploadError('');
     try {
-      // Direct Cloudinary upload
       const res = await CloudinaryService.uploadFile(file, 'devitution_profiles');
-      if (res.success && res.secureUrl) {
-        onChange(res.secureUrl);
-      } else {
-        // Fallback to local Data URL
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          onChange(reader.result as string);
-        };
-        reader.readAsDataURL(file);
+      if (!res.success || !res.secureUrl) {
+        throw new Error(res.error || 'Cloudinary did not return a file URL.');
       }
+      onChange(res.secureUrl);
     } catch (err) {
-      // Local fallback
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        onChange(reader.result as string);
-      };
-      reader.readAsDataURL(file);
+      setUploadError(err instanceof Error ? err.message : 'Photo upload failed.');
     } finally {
       setIsUploading(false);
     }
@@ -91,20 +81,21 @@ export const PhotoUploadInput: React.FC<PhotoUploadInputProps> = ({
     const ctx = canvas.getContext('2d');
     if (ctx) {
       ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-
-      // Convert to blob and upload if possible
+      setIsUploading(true);
+      setUploadError('');
       canvas.toBlob(async (blob) => {
-        if (blob) {
+        try {
+          if (!blob) throw new Error('Could not prepare the captured photo for upload.');
           const file = new File([blob], `capture-${Date.now()}.jpg`, { type: 'image/jpeg' });
           const res = await CloudinaryService.uploadFile(file, 'devitution_profiles');
-          if (res.success && res.secureUrl) {
-            onChange(res.secureUrl);
-          } else {
-            onChange(dataUrl);
+          if (!res.success || !res.secureUrl) {
+            throw new Error(res.error || 'Cloudinary did not return a photo URL.');
           }
-        } else {
-          onChange(dataUrl);
+          onChange(res.secureUrl);
+        } catch (err) {
+          setUploadError(err instanceof Error ? err.message : 'Photo upload failed.');
+        } finally {
+          setIsUploading(false);
         }
       }, 'image/jpeg');
     }
@@ -131,6 +122,12 @@ export const PhotoUploadInput: React.FC<PhotoUploadInputProps> = ({
           </button>
         )}
       </div>
+
+      {uploadError && (
+        <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">
+          {uploadError}
+        </p>
+      )}
 
       <div className="flex items-center gap-3">
         {/* Photo Preview or Initials Placeholder */}

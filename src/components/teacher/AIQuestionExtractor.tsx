@@ -3,6 +3,7 @@ import { Question, QuestionType, Subject, Test, Assignment, StudyMaterial } from
 import { AIService, ExtractedQuestionResult } from '../../services/aiService';
 import { DataService } from '../../services/dataService';
 import { CloudinaryService } from '../../services/cloudinary';
+import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../i18n/LanguageContext';
 import {
   Sparkles,
@@ -33,85 +34,21 @@ interface AIQuestionExtractorProps {
   onGoToTestCreate?: (prefilledQuestions: Question[]) => void;
 }
 
-const SAMPLE_PAPERS = [
-  {
-    title: 'Class 10 Science – Light & Chemical Reactions Unit Test',
-    subject: 'sub-sci-10',
-    content: `DEVITUTION ACADEMY OF EXCELLENCE
-SUBJECT: CLASS 10 SCIENCE (UNIT TEST)
-TIME: 45 MINS | MAX MARKS: 20
-
-SECTION A - OBJECTIVE QUESTIONS (1 Mark Each)
-1. Which of the following is an example of an exothermic combination reaction?
-A. Burning of natural gas
-B. Photosynthesis in plants
-C. Electrolysis of water
-D. Decomposition of silver bromide
-
-2. A ray of light travelling from air enters obliquely into water. Does the light ray bend towards the normal or away from the normal?
-A. Towards the normal
-B. Away from the normal
-C. Travels undeviated
-D. Reverses direction
-
-3. Concave mirrors are used as shaving mirrors because they produce an erect and magnified image when the object is placed between pole and focus.
-[1 Mark]
-A. True
-B. False
-
-SECTION B - SHORT ANSWER QUESTIONS (2 Marks Each)
-4. Define refractive index of a medium. Write the mathematical relation between speed of light in vacuum and speed of light in medium.
-[2 Marks]
-
-5. Why do copper vessels develop a greenish coating when exposed to moist air for a long time? Write the name of the chemical compound formed.
-[2 Marks]
-
-SECTION C - LONG ANSWER (5 Marks)
-6. State Snell's law of refraction. Draw a neat ray diagram showing refraction of light through a rectangular glass slab and label the lateral displacement.
-[5 Marks]`,
-  },
-  {
-    title: 'Class 12 Physics – Electrostatics & Current Electricity',
-    subject: 'sub-phy-12',
-    content: `DEVITUTION ACADEMY - HIGHER SECONDARY EXAM
-SUBJECT: PHYSICS (CLASS 12)
-TIME: 1 HOUR | TOTAL MARKS: 25
-
-SECTION A (1 Mark)
-1. The SI unit of electric flux is:
-A. N m^2 C^-1
-B. N m C^-1
-C. N C^-1 m^-1
-D. N m^2 C
-
-2. Two point charges placed at distance r in air repel each other with force F. What will be the force if they are submerged in water with dielectric constant K = 80?
-A. F / 80
-B. 80 F
-C. F
-D. F / 40
-
-SECTION B (2 Marks)
-3. State Kirchhoff's Junction Rule and Loop Rule. On which conservation laws are they based?
-[2 Marks]
-
-SECTION C (5 Marks)
-4. State Gauss's Theorem in electrostatics. Apply this theorem to obtain an expression for the electric field intensity due to an infinitely long straight uniformly charged wire.
-[5 Marks]`,
-  },
-];
-
 export const AIQuestionExtractor: React.FC<AIQuestionExtractorProps> = ({
   onGoToTestCreate,
 }) => {
   const { t, language } = useLanguage();
+  const { user } = useAuth();
   const subjects = DataService.getSubjects();
+  const batches = [...new Set(DataService.getStudents().map((student) => student.tuitionBatch).filter((batch): batch is string => !!batch))];
 
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>(() => subjects[0]?.id || '');
-  const [paperText, setPaperText] = useState(SAMPLE_PAPERS[0].content);
-  const [uploadedFileName, setUploadedFileName] = useState('Class10_Science_Unit_Test.pdf');
+  const [paperText, setPaperText] = useState('');
+  const [uploadedFileName, setUploadedFileName] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [extractedQuestions, setExtractedQuestions] = useState<ExtractedQuestionResult[]>([]);
   const [successToast, setSuccessToast] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState('');
 
   // Camera & Paper upload state
   const [showCameraModal, setShowCameraModal] = useState(false);
@@ -122,51 +59,60 @@ export const AIQuestionExtractor: React.FC<AIQuestionExtractorProps> = ({
   // 3-Button Action Modals
   const [showTestScheduleModal, setShowTestScheduleModal] = useState(false);
   const [testScheduleData, setTestScheduleData] = useState({
-    title: 'Science Assessment Exam',
+    title: '',
     durationMinutes: 45,
     scheduledDate: new Date().toISOString().split('T')[0],
-    startTime: '10:00',
-    endTime: '11:00',
-    batch: 'Morning Batch A (6:00 AM - 7:30 AM)',
+    startTime: '',
+    endTime: '',
+    batch: '',
   });
 
   const selectedSubject = subjects.find((s) => s.id === selectedSubjectId) || subjects[0];
-
-  const handleSelectSample = (sample: typeof SAMPLE_PAPERS[0]) => {
-    setPaperText(sample.content);
-    setSelectedSubjectId(sample.subject);
-    setUploadedFileName(`${sample.title.replace(/\s+/g, '_')}.pdf`);
-    setExtractedQuestions([]);
-  };
 
   // Upload Paper from Device
   const handlePaperFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!selectedSubject) {
+      setUploadError('Create or select a subject in Firebase before scanning a question paper.');
+      return;
+    }
 
     setUploadedFileName(file.name);
     setIsProcessing(true);
+    setUploadError('');
+    setSuccessToast(null);
 
     try {
-      // Direct Cloudinary upload
-      await CloudinaryService.uploadFile(file, 'devitution_question_papers');
+      const upload = await CloudinaryService.uploadFile(file, 'devitution_question_papers');
+      if (!upload.success || !upload.secureUrl) {
+        throw new Error(upload.error || 'Cloudinary did not return a question-paper URL.');
+      }
+      await DataService.saveUploadedDocument({
+        id: `paper-${Date.now()}`,
+        fileName: upload.originalFilename,
+        fileUrl: upload.secureUrl,
+        publicId: upload.publicId,
+        format: upload.format,
+        bytes: upload.bytes,
+        purpose: 'question_paper',
+        subjectId: selectedSubject.id,
+        uploadedBy: user?.name || '',
+        uploadedAt: new Date().toISOString(),
+      });
 
-      // If text/markdown or extracted image
       if (file.type === 'text/plain') {
         const text = await file.text();
         setPaperText(text);
-        const results = await AIService.extractQuestionsFromText(text, selectedSubject?.name || 'Science');
+        const results = await AIService.extractQuestionsFromText(text, selectedSubject.name);
         setExtractedQuestions(results);
       } else {
-        // Image or PDF: simulate OCR extraction or call Gemini
-        const results = await AIService.extractQuestionsFromText(paperText || SAMPLE_PAPERS[0].content, selectedSubject?.name || 'Science');
+        const results = await AIService.extractQuestionsFromFile(file, selectedSubject.name);
         setExtractedQuestions(results);
       }
       setSuccessToast(`Paper uploaded and ${file.name} scanned successfully!`);
     } catch (err) {
-      console.warn('OCR fallback to heuristic parser:', err);
-      const results = await AIService.extractQuestionsFromText(paperText || SAMPLE_PAPERS[0].content, selectedSubject?.name || 'Science');
-      setExtractedQuestions(results);
+      setUploadError(err instanceof Error ? err.message : 'Question paper upload failed.');
     } finally {
       setIsProcessing(false);
     }
@@ -205,25 +151,78 @@ export const AIQuestionExtractor: React.FC<AIQuestionExtractorProps> = ({
     canvas.width = videoRef.current.videoWidth || 800;
     canvas.height = videoRef.current.videoHeight || 600;
     const ctx = canvas.getContext('2d');
-    if (ctx) {
-      ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
-      setUploadedFileName(`Camera_Scan_${new Date().toLocaleTimeString().replace(/:/g, '-')}.jpg`);
-      stopCamera();
-      handleExtract();
+    if (!ctx) {
+      setUploadError('Could not prepare the camera image for upload.');
+      return;
+    }
+
+    ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
+    stopCamera();
+    setIsProcessing(true);
+    setUploadError('');
+    setSuccessToast(null);
+    try {
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, 'image/jpeg')
+      );
+      if (!blob) throw new Error('Could not prepare the camera image for upload.');
+
+      const fileName = `Camera_Scan_${Date.now()}.jpg`;
+      const file = new File([blob], fileName, { type: 'image/jpeg' });
+      if (!selectedSubject) {
+        throw new Error('Create or select a subject in Firebase before scanning a question paper.');
+      }
+      const upload = await CloudinaryService.uploadFile(file, 'devitution_question_papers');
+      if (!upload.success || !upload.secureUrl) {
+        throw new Error(upload.error || 'Cloudinary did not return a camera-image URL.');
+      }
+      await DataService.saveUploadedDocument({
+        id: `paper-${Date.now()}`,
+        fileName: upload.originalFilename,
+        fileUrl: upload.secureUrl,
+        publicId: upload.publicId,
+        format: upload.format,
+        bytes: upload.bytes,
+        purpose: 'question_paper',
+        subjectId: selectedSubject.id,
+        uploadedBy: user?.name || '',
+        uploadedAt: new Date().toISOString(),
+      });
+
+      setUploadedFileName(upload.originalFilename);
+      const results = await AIService.extractQuestionsFromFile(file, selectedSubject.name);
+      setExtractedQuestions(results);
+      setSuccessToast(`Paper photo uploaded and scanned successfully!`);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Camera paper upload failed.');
+    } finally {
+      setIsProcessing(false);
     }
   };
 
   const handleExtract = async () => {
+    if (!paperText.trim()) {
+      setUploadError('Upload a text file or paste the question-paper text before extracting questions.');
+      return;
+    }
+    if (!selectedSubject) {
+      setUploadError('Create or select a subject in Firebase before extracting questions.');
+      return;
+    }
     setIsProcessing(true);
     setSuccessToast(null);
+    setUploadError('');
     try {
-      const results = await AIService.extractQuestionsFromText(paperText, selectedSubject?.name || 'Science');
+      const results = await AIService.extractQuestionsFromText(paperText, selectedSubject.name);
       setExtractedQuestions(results);
-      setSuccessToast(`Extracted ${results.length} structured questions! Review below.`);
+      if (results.length === 0) {
+        setUploadError('No questions were detected. Check the pasted text and try again.');
+      } else {
+        setSuccessToast(`Extracted ${results.length} structured questions! Review below.`);
+      }
       setTimeout(() => setSuccessToast(null), 4000);
-    } catch (e) {
-      console.error(e);
-      alert('Error during extraction. Fallback heuristic used.');
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : 'Question extraction failed.');
     } finally {
       setIsProcessing(false);
     }
@@ -272,7 +271,7 @@ export const AIQuestionExtractor: React.FC<AIQuestionExtractorProps> = ({
       questionText: eq.questionText,
       type: eq.type,
       options: eq.options,
-      correctAnswer: eq.suggestedAnswer || (eq.options ? eq.options[0] : undefined),
+      correctAnswer: eq.suggestedAnswer || undefined,
       marks: eq.marks,
       section: eq.section,
       explanation: eq.explanation,
@@ -283,17 +282,23 @@ export const AIQuestionExtractor: React.FC<AIQuestionExtractorProps> = ({
   // ==============================================================
   // BUTTON 1: SCHEDULE AS ONLINE TEST / EXAM
   // ==============================================================
-  const handleConfirmScheduleTest = () => {
+  const handleConfirmScheduleTest = async () => {
     if (extractedQuestions.length === 0) return;
+    if (!selectedSubject || !user || !testScheduleData.title.trim() || !testScheduleData.batch ||
+      !testScheduleData.scheduledDate || !testScheduleData.startTime || !testScheduleData.endTime ||
+      testScheduleData.durationMinutes < 1) {
+      setUploadError('Select a subject and enter the test title, batch, date, duration, and test times.');
+      return;
+    }
     const formatted = getFormattedQuestions();
     const totalMarks = formatted.reduce((acc, q) => acc + q.marks, 0);
 
     const newTest: Test = {
       id: 'test-' + Date.now(),
-      title: testScheduleData.title,
+      title: testScheduleData.title.trim(),
       subjectId: selectedSubjectId,
-      subjectName: selectedSubject?.name || 'Science',
-      chapterTopic: 'Unit Assessment',
+      subjectName: selectedSubject.name,
+      chapterTopic: uploadedFileName || testScheduleData.title,
       totalMarks,
       durationMinutes: Number(testScheduleData.durationMinutes) || 45,
       startDate: testScheduleData.scheduledDate,
@@ -303,26 +308,34 @@ export const AIQuestionExtractor: React.FC<AIQuestionExtractorProps> = ({
       instructions: 'Anti-Cheating Secure Exam Hall mode enabled. Fullscreen is mandatory.',
       negativeMarking: false,
       attemptsAllowed: 1,
-      assignedType: 'batch',
-      assignedTargets: [testScheduleData.batch],
+      assignedType: testScheduleData.batch === 'ALL' ? 'all' : 'batch',
+      assignedTargets: testScheduleData.batch === 'ALL' ? [] : [testScheduleData.batch],
       questions: formatted,
       isPublished: true,
       resultsReleased: false,
-      createdBy: 'Faculty Mentor',
+      createdBy: user?.name || '',
       createdAt: new Date().toISOString().split('T')[0],
     };
 
-    DataService.saveTest(newTest);
-    setShowTestScheduleModal(false);
-    setSuccessToast(`Examination scheduled for ${testScheduleData.scheduledDate} (${testScheduleData.startTime})! Enrolled students can now access the Secure Exam Hall.`);
-    setTimeout(() => setSuccessToast(null), 5000);
+    try {
+      await DataService.saveTest(newTest);
+      setShowTestScheduleModal(false);
+      setSuccessToast(`Examination scheduled for ${testScheduleData.scheduledDate} (${testScheduleData.startTime})! Enrolled students can now access the Secure Exam Hall.`);
+      setTimeout(() => setSuccessToast(null), 5000);
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : 'Test could not be saved to Firebase.');
+    }
   };
 
   // ==============================================================
   // BUTTON 2: PUBLISH AS PRACTICE WORKSHEET / ASSIGNMENT (NO ANSWERS FOR STUDENTS)
   // ==============================================================
-  const handlePublishWorksheet = () => {
+  const handlePublishWorksheet = async () => {
     if (extractedQuestions.length === 0) return;
+    if (!selectedSubject || !user || !selectedSubject.studyingClass) {
+      setUploadError('Select a Firebase subject and sign in as staff before publishing a worksheet.');
+      return;
+    }
     const formatted = getFormattedQuestions();
     const totalMarks = formatted.reduce((acc, q) => acc + q.marks, 0);
 
@@ -337,32 +350,40 @@ export const AIQuestionExtractor: React.FC<AIQuestionExtractorProps> = ({
 
     const newAssignment: Assignment = {
       id: 'asg-ws-' + Date.now(),
-      title: `${selectedSubject?.name || 'Subject'} Practice Worksheet (${uploadedFileName.replace(/\.[^/.]+$/, '')})`,
+      title: `${selectedSubject.name} Practice Worksheet - ${new Date().toISOString().slice(0, 10)}`,
       subjectId: selectedSubjectId,
-      subjectName: selectedSubject?.name || 'Science',
-      studyingClass: 'Class 10',
-      batch: 'All Batches',
+      subjectName: selectedSubject.name,
+      studyingClass: selectedSubject.studyingClass,
+      batch: '',
       deadline: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0] + ' 18:00',
       description: 'Daily practice worksheet. Solve all questions step-by-step and submit your answers/handwritten sheets for grading. Answers are evaluated by your mentor.',
       instructions: worksheetContent,
       totalMarks,
-      assignedType: 'batch',
-      assignedTargets: ['All Batches'],
+      assignedType: 'class',
+      assignedTargets: [selectedSubject.studyingClass],
       isDailyAssessment: true,
-      createdBy: 'Faculty Mentor',
+      createdBy: user.name,
       createdAt: new Date().toISOString().split('T')[0],
     };
 
-    DataService.saveAssignment(newAssignment);
-    setSuccessToast(`Worksheet created! Published to Assignments & Assessments without exposing answer keys.`);
-    setTimeout(() => setSuccessToast(null), 5000);
+    try {
+      await DataService.saveAssignment(newAssignment);
+      setSuccessToast(`Worksheet created! Published to Assignments & Assessments without exposing answer keys.`);
+      setTimeout(() => setSuccessToast(null), 5000);
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : 'Worksheet could not be saved to Firebase.');
+    }
   };
 
   // ==============================================================
   // BUTTON 3: SAVE TO STUDY MATERIALS (WITH VERIFIED ANSWERS)
   // ==============================================================
-  const handleSaveToStudyMaterials = () => {
+  const handleSaveToStudyMaterials = async () => {
     if (extractedQuestions.length === 0) return;
+    if (!selectedSubject || !user) {
+      setUploadError('Select a Firebase subject and sign in as staff before saving study material.');
+      return;
+    }
     const formatted = getFormattedQuestions();
 
     // Compile revision guide with answer keys
@@ -377,25 +398,42 @@ export const AIQuestionExtractor: React.FC<AIQuestionExtractorProps> = ({
       .join('\n---\n');
 
     const chapters = DataService.getChapters().filter((c) => c.subjectId === selectedSubjectId);
+    const file = new File(
+      [materialContent],
+      `${uploadedFileName.replace(/\.[^/.]+$/, '')}_Solutions.txt`,
+      { type: 'text/plain' }
+    );
+    setIsProcessing(true);
+    setUploadError('');
+    try {
+      const upload = await CloudinaryService.uploadFile(file, 'devitution_materials');
+      if (!upload.success || !upload.secureUrl) {
+        throw new Error(upload.error || 'Cloudinary did not return a solution-document URL.');
+      }
 
-    const newMaterial: StudyMaterial = {
-      id: 'mat-key-' + Date.now(),
-      subjectId: selectedSubjectId,
-      chapterId: chapters[0]?.id || 'chap-1',
-      title: `${selectedSubject?.name || 'Subject'} Unit Test Revision & Solution Key`,
-      type: 'question_paper',
-      fileName: `${uploadedFileName.replace(/\.[^/.]+$/, '')}_Solutions.pdf`,
-      fileUrl: 'https://res.cloudinary.com/jykxlt2m/raw/upload/devitution_materials/verified_solutions.pdf',
-      fileSize: '1.4 MB',
-      description: `Complete question set with verified answers and step-by-step mentor solutions: \n\n${materialContent.slice(0, 300)}...`,
-      uploadedBy: 'Faculty Mentor',
-      uploadedAt: new Date().toISOString().split('T')[0],
-      isQuestionPaper: true,
-    };
+      const newMaterial: StudyMaterial = {
+        id: 'mat-key-' + Date.now(),
+        subjectId: selectedSubjectId,
+        chapterId: chapters[0]?.id || '',
+        title: `${selectedSubject.name} Unit Test Revision & Solution Key`,
+        type: 'question_paper',
+        fileName: upload.originalFilename,
+        fileUrl: upload.secureUrl,
+        fileSize: (upload.bytes / (1024 * 1024)).toFixed(2) + ' MB',
+        description: `Complete question set with verified answers and step-by-step mentor solutions: \n\n${materialContent.slice(0, 300)}...`,
+        uploadedBy: user?.name || '',
+        uploadedAt: new Date().toISOString().split('T')[0],
+        isQuestionPaper: true,
+      };
 
-    DataService.saveMaterial(newMaterial);
-    setSuccessToast(`Uploaded to Study Materials! Students can now access and download this question paper with complete answers.`);
-    setTimeout(() => setSuccessToast(null), 5000);
+      await DataService.saveMaterial(newMaterial);
+      setSuccessToast('Solution document uploaded to Cloudinary and saved to Study Materials.');
+      setTimeout(() => setSuccessToast(null), 5000);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Solution document upload failed.');
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   return (
@@ -411,6 +449,11 @@ export const AIQuestionExtractor: React.FC<AIQuestionExtractorProps> = ({
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
+      )}
+      {uploadError && (
+        <p role="alert" className="p-3 text-xs font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-2xl">
+          {uploadError}
+        </p>
       )}
 
       {/* Header */}
@@ -431,19 +474,6 @@ export const AIQuestionExtractor: React.FC<AIQuestionExtractorProps> = ({
           </p>
         </div>
 
-        {/* Demo Paper Selectors */}
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] font-semibold text-slate-400 uppercase">Load Demo Paper:</span>
-          {SAMPLE_PAPERS.map((sp, idx) => (
-            <button
-              key={idx}
-              onClick={() => handleSelectSample(sp)}
-              className="px-2.5 py-1 text-[11px] font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 rounded-lg text-slate-700 dark:text-slate-300 transition-colors shadow-2xs"
-            >
-              Paper {idx + 1}
-            </button>
-          ))}
-        </div>
       </div>
 
       {/* Main Scanner Section */}
@@ -586,7 +616,8 @@ export const AIQuestionExtractor: React.FC<AIQuestionExtractorProps> = ({
                 <button
                   type="button"
                   onClick={handleSaveToStudyMaterials}
-                  className="flex items-center justify-center gap-1.5 px-3 py-2 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors"
+                  disabled={isProcessing}
+                  className="flex items-center justify-center gap-1.5 px-3 py-2 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors disabled:opacity-50"
                 >
                   <BookCheck className="w-3.5 h-3.5" />
                   <span>3. Save with Answers</span>
@@ -708,7 +739,7 @@ export const AIQuestionExtractor: React.FC<AIQuestionExtractorProps> = ({
                     No questions extracted yet
                   </h4>
                   <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-                    Click "Upload Paper File", "Take Photo with Camera", or select a demo paper above to extract questions.
+                    Upload a question paper or paste its text to extract questions.
                   </p>
                 </div>
               </div>
@@ -832,9 +863,9 @@ export const AIQuestionExtractor: React.FC<AIQuestionExtractorProps> = ({
                   onChange={(e) => setTestScheduleData({ ...testScheduleData, batch: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
                 >
-                  <option value="Morning Batch A (6:00 AM - 7:30 AM)">Morning Batch A</option>
-                  <option value="Evening Batch B (5:30 PM - 7:00 PM)">Evening Batch B</option>
-                  <option value="All Batches">All Batches</option>
+                  <option value="">Select a Firebase batch</option>
+                  {batches.map((batch) => <option key={batch} value={batch}>{batch}</option>)}
+                  <option value="ALL">All enrolled students</option>
                 </select>
               </div>
 

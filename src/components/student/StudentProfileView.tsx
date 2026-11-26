@@ -28,12 +28,14 @@ export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
 
   const student = DataService.getStudents().find(
     (s) => s.studentId === user?.studentId || s.email === user?.email
-  ) || DataService.getStudents()[0];
+  );
 
   const subjects = DataService.getSubjects();
   const [showIdCard, setShowIdCard] = useState(false);
 
-  if (!student) return null;
+  if (!student) {
+    return <p role="alert" className="p-4 rounded-xl bg-amber-50 text-amber-800">Your Firebase student profile is not linked to this account. Contact staff.</p>;
+  }
 
   return (
     <div className="space-y-6">

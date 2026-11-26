@@ -11,6 +11,7 @@ export interface User {
   isActive: boolean;
   isPermanent?: boolean; // Protected root account that cannot be deleted or deactivated
   mustChangePassword?: boolean;
+  profileId?: string; // Firestore profile document linked to this account
   studentId?: string; // Linked student record if role === 'student'
   teacherId?: string; // Linked teacher record if role === 'teacher'
   createdAt: string;
@@ -115,6 +116,19 @@ export interface StudyMaterial {
   uploadedBy: string;
   uploadedAt: string;
   isQuestionPaper?: boolean;
+}
+
+export interface UploadedDocument {
+  id: string;
+  fileName: string;
+  fileUrl: string;
+  publicId: string;
+  format: string;
+  bytes: number;
+  purpose: 'question_paper';
+  subjectId: string;
+  uploadedBy: string;
+  uploadedAt: string;
 }
 
 export type QuestionType = 'mcq' | 'multiple' | 'true_false' | 'short' | 'descriptive';
@@ -244,6 +258,7 @@ export interface NotificationItem {
   timestamp: string;
   link?: string;
   isRead?: boolean;
+  isReadBy?: Record<string, boolean>;
 }
 
 export interface AuditLog {
@@ -261,7 +276,6 @@ export interface RegistrationRequest {
   name: string;
   email: string;
   phone: string;
-  password?: string;
   studyingClass?: string;
   boardSyllabus?: 'CBSE' | 'Matriculation' | 'Tamil Nadu State Board' | 'ICSE';
   groupSpecialization?: string;

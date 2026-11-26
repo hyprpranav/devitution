@@ -1,10 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { LanguageProvider, useLanguage } from './i18n/LanguageContext';
+import { LanguageProvider } from './i18n/LanguageContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { Navbar } from './components/layout/Navbar';
 import { Sidebar, ActiveTab } from './components/layout/Sidebar';
-import { LoginView } from './components/auth/LoginView';
 import { LandingPage } from './components/landing/LandingPage';
 import { ChangePasswordModal } from './components/common/ChangePasswordModal';
 import { NotificationDrawer } from './components/common/NotificationDrawer';
@@ -38,8 +37,7 @@ import { StudentAITutor } from './components/student/StudentAITutor';
 import { StudentProfileView } from './components/student/StudentProfileView';
 
 const MainApp: React.FC = () => {
-  const { user, role, mustChangePassword } = useAuth();
-  const { t } = useLanguage();
+  const { user, role, mustChangePassword, isReady } = useAuth();
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -47,18 +45,21 @@ const MainApp: React.FC = () => {
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
   const [isIdCardOpen, setIsIdCardOpen] = useState(false);
   const [prefilledTestQuestions, setPrefilledTestQuestions] = useState<Question[]>([]);
+  const [qrVerifyStudent, setQrVerifyStudent] = useState<StudentProfile | null>(null);
 
-  // Scan & Verify Dual-Use QR handler (?verify=DT001)
-  const [qrVerifyStudent, setQrVerifyStudent] = useState<StudentProfile | null>(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const verifyId = params.get('verify');
-      if (verifyId) {
-        return DataService.getStudentById(verifyId) || null;
-      }
-    }
-    return null;
-  });
+  useEffect(() => {
+    if (!isReady || typeof window === 'undefined') return;
+    const verifyId = new URLSearchParams(window.location.search).get('verify');
+    setQrVerifyStudent(verifyId ? DataService.getStudentById(verifyId) || null : null);
+  }, [isReady, user?.id]);
+
+  if (!isReady) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300">
+        Connecting to Firebase...
+      </div>
+    );
+  }
 
   const clearVerifyParam = () => {
     setQrVerifyStudent(null);
@@ -87,7 +88,7 @@ const MainApp: React.FC = () => {
   // Linked student if role is student
   const student = DataService.getStudents().find(
     (s) => s.studentId === user.studentId || s.email === user.email
-  ) || DataService.getStudents()[0];
+  );
 
   const handleNavigate = (tab: ActiveTab) => {
     setActiveTab(tab);

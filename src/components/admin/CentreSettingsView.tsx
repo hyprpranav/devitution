@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { DataService, CentreSettings } from '../../services/dataService';
-import { FirebaseService, FirebaseConfig } from '../../services/firebase';
+import { FirebaseService } from '../../services/firebase';
 import { CloudinaryService, CloudinaryConfig } from '../../services/cloudinary';
 import { AIService } from '../../services/aiService';
 import { useLanguage } from '../../i18n/LanguageContext';
@@ -11,7 +11,6 @@ import {
   Database,
   Cloud,
   Save,
-  RotateCcw,
   CheckCircle2,
   ShieldCheck,
   AlertCircle,
@@ -23,28 +22,24 @@ export const CentreSettingsView: React.FC = () => {
 
   const [settings, setSettings] = useState<CentreSettings>(() => DataService.getSettings());
   const [apiKey, setApiKey] = useState(() => AIService.getApiKey());
-  const [firebaseConfig, setFirebaseConfig] = useState<FirebaseConfig>(() => FirebaseService.getConfig());
   const [cloudinaryConfig, setCloudinaryConfig] = useState<CloudinaryConfig>(() => CloudinaryService.getConfig());
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    DataService.saveSettings(settings);
-    AIService.setApiKey(apiKey);
-    FirebaseService.saveConfig(firebaseConfig);
-    CloudinaryService.saveConfig(cloudinaryConfig);
-    setSaveSuccess(true);
-    setTimeout(() => setSaveSuccess(false), 3500);
-  };
-
-  const handlePurgeCleanState = () => {
-    if (
-      window.confirm(
-        'Are you sure you want to completely purge all local data? This will wipe all users, students, tests, and submissions to start completely clean.'
-      )
-    ) {
-      DataService.purgeAllDummyData();
-      window.location.reload();
+    setSaveError('');
+    try {
+      await DataService.saveSettings({
+        ...settings,
+        cloudinaryCloudName: cloudinaryConfig.cloudName,
+        cloudinaryUploadPreset: cloudinaryConfig.uploadPreset,
+      });
+      AIService.setApiKey(apiKey);
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 3500);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Settings could not be saved to Firebase.');
     }
   };
 
@@ -68,7 +63,7 @@ export const CentreSettingsView: React.FC = () => {
       {saveSuccess && (
         <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-2xl flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300 animate-fade-in">
           <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-          <span>All centre settings, Cloudinary, and Firebase configurations saved successfully!</span>
+          <span>Centre settings and Cloudinary configuration were saved to Firebase. The Gemini key is active for this session only.</span>
         </div>
       )}
 
@@ -164,7 +159,7 @@ export const CentreSettingsView: React.FC = () => {
                   : 'bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300'
               }`}
             >
-              {isCloudinaryActive ? 'Cloudinary Connected' : 'Not Configured (Using Local)'}
+              {isCloudinaryActive ? 'Cloudinary Configured' : 'Cloudinary Required for Uploads'}
             </span>
           </div>
 
@@ -224,7 +219,7 @@ export const CentreSettingsView: React.FC = () => {
           </div>
 
           <p className="text-slate-500 dark:text-slate-400 leading-relaxed">
-            Connect your Firebase Project for cloud sync, user authentication, and multi-device persistence across admin, teachers, and students.
+            Firebase configuration is supplied by the deployment environment. Application records are stored in Firestore.
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -232,8 +227,8 @@ export const CentreSettingsView: React.FC = () => {
               <label className="block text-[11px] font-semibold text-slate-500 mb-1">Firebase Project ID *</label>
               <input
                 type="text"
-                value={firebaseConfig.projectId || ''}
-                onChange={(e) => setFirebaseConfig({ ...firebaseConfig, projectId: e.target.value.trim() })}
+                value={FirebaseService.getConfig().projectId || ''}
+                readOnly
                 placeholder="devitution-lms"
                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-mono text-xs"
               />
@@ -242,8 +237,8 @@ export const CentreSettingsView: React.FC = () => {
               <label className="block text-[11px] font-semibold text-slate-500 mb-1">Firebase API Key *</label>
               <input
                 type="password"
-                value={firebaseConfig.apiKey || ''}
-                onChange={(e) => setFirebaseConfig({ ...firebaseConfig, apiKey: e.target.value.trim() })}
+                value={FirebaseService.getConfig().apiKey || ''}
+                readOnly
                 placeholder="AIzaSy..."
                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-mono text-xs"
               />
@@ -252,8 +247,8 @@ export const CentreSettingsView: React.FC = () => {
               <label className="block text-[11px] font-semibold text-slate-500 mb-1">Auth Domain</label>
               <input
                 type="text"
-                value={firebaseConfig.authDomain || ''}
-                onChange={(e) => setFirebaseConfig({ ...firebaseConfig, authDomain: e.target.value.trim() })}
+                value={FirebaseService.getConfig().authDomain || ''}
+                readOnly
                 placeholder="devitution.firebaseapp.com"
                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-mono text-xs"
               />
@@ -262,8 +257,8 @@ export const CentreSettingsView: React.FC = () => {
               <label className="block text-[11px] font-semibold text-slate-500 mb-1">Storage Bucket</label>
               <input
                 type="text"
-                value={firebaseConfig.storageBucket || ''}
-                onChange={(e) => setFirebaseConfig({ ...firebaseConfig, storageBucket: e.target.value.trim() })}
+                value={FirebaseService.getConfig().storageBucket || ''}
+                readOnly
                 placeholder="devitution.appspot.com"
                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-mono text-xs"
               />
@@ -272,8 +267,8 @@ export const CentreSettingsView: React.FC = () => {
               <label className="block text-[11px] font-semibold text-slate-500 mb-1">App ID</label>
               <input
                 type="text"
-                value={firebaseConfig.appId || ''}
-                onChange={(e) => setFirebaseConfig({ ...firebaseConfig, appId: e.target.value.trim() })}
+                value={FirebaseService.getConfig().appId || ''}
+                readOnly
                 placeholder="1:123456789:web:abcdef"
                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-mono text-xs"
               />
@@ -282,8 +277,8 @@ export const CentreSettingsView: React.FC = () => {
               <label className="block text-[11px] font-semibold text-slate-500 mb-1">Messaging Sender ID</label>
               <input
                 type="text"
-                value={firebaseConfig.messagingSenderId || ''}
-                onChange={(e) => setFirebaseConfig({ ...firebaseConfig, messagingSenderId: e.target.value.trim() })}
+                value={FirebaseService.getConfig().messagingSenderId || ''}
+                readOnly
                 placeholder="123456789"
                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-mono text-xs"
               />
@@ -301,7 +296,7 @@ export const CentreSettingsView: React.FC = () => {
           </div>
 
           <p className="text-slate-500 dark:text-slate-400 leading-relaxed">
-            Powers the AI Question Paper Scanner (OCR), instant Question Generator, Student AI Study Assistant, and Descriptive Answer Evaluator. If left empty, Devitution operates seamlessly using its built-in client heuristic OCR and tutor engine.
+            Powers the AI Question Paper Scanner, Question Generator, Student AI Study Assistant, and Descriptive Answer Evaluator. Configure the key through the deployment environment; a key entered here remains in memory for this session only.
           </p>
 
           <div>
@@ -317,15 +312,9 @@ export const CentreSettingsView: React.FC = () => {
         </div>
 
         {/* Action Buttons */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-2">
-          <button
-            type="button"
-            onClick={handlePurgeCleanState}
-            className="flex items-center gap-1.5 px-4 py-2.5 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl font-semibold transition-colors"
-          >
-            <RotateCcw className="w-4 h-4" />
-            <span>Purge All Local Records (Fresh Clean State)</span>
-          </button>
+        {saveError && <p role="alert" className="text-rose-600 text-xs">{saveError}</p>}
+
+        <div className="flex flex-col sm:flex-row items-center justify-end gap-4 pt-2">
 
           <button
             type="submit"

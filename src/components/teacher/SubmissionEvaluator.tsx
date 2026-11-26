@@ -45,7 +45,7 @@ export const SubmissionEvaluator: React.FC = () => {
     setFeedbackInput(sub.teacherFeedback || '');
   };
 
-  const handleSaveEvaluation = () => {
+  const handleSaveEvaluation = async () => {
     if (!selectedSub) return;
     const totalMarks = selectedSub.totalMarks || 20;
     const percentage = Math.round((Number(scoreInput) / totalMarks) * 100);
@@ -59,9 +59,13 @@ export const SubmissionEvaluator: React.FC = () => {
       evaluatedBy: user?.name || 'Evaluator',
     };
 
-    DataService.saveSubmission(updated);
-    refreshList();
-    alert(language === 'ta' ? 'மதிப்பீடு சேமிக்கப்பட்டு வெளியிடப்பட்டது!' : 'Evaluation saved and published to student!');
+    try {
+      await DataService.saveSubmission(updated);
+      refreshList();
+      alert(language === 'ta' ? 'மதிப்பீடு சேமிக்கப்பட்டு வெளியிடப்பட்டது!' : 'Evaluation saved and published to student!');
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Evaluation could not be saved to Firebase.');
+    }
   };
 
   const handleAIAssist = async () => {

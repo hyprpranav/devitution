@@ -10,7 +10,6 @@ export const translations = {
     admin: 'Main Admin',
     teacher: 'Teacher / Staff',
     student: 'Student',
-    switchRole: 'Quick Switch Demo Role',
 
     // Navigation
     dashboard: 'Dashboard',
@@ -133,7 +132,6 @@ export const translations = {
     admin: 'தலைமை நிர்வாகி (Admin)',
     teacher: 'ஆசிரியர் / பணியாளர் (Teacher)',
     student: 'மாணவர் (Student)',
-    switchRole: 'மாதிரி பங்கை மாற்றுக',
 
     // Navigation
     dashboard: 'முகப்பு பலகை',

@@ -51,6 +51,7 @@ export const SecureExamRunner: React.FC<SecureExamRunnerProps> = ({
   const [isDisqualified, setIsDisqualified] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isExamCompleted, setIsExamCompleted] = useState(false);
+  const [submissionError, setSubmissionError] = useState('');
 
   const containerRef = useRef<HTMLDivElement>(null);
   const student = DataService.getStudents().find(
@@ -242,22 +243,27 @@ export const SecureExamRunner: React.FC<SecureExamRunnerProps> = ({
   }, [hasStarted, isExamCompleted]);
 
   // Auto-disqualification on 3 violations
-  const handleDisqualification = (reason: string) => {
-    setIsDisqualified(true);
+  const handleDisqualification = async (reason: string) => {
+    if (isSubmitting || isExamCompleted) return;
+    setIsSubmitting(true);
     setIsWindowBlurred(false);
     setShowWarningModal(false);
     playAlertTone();
+    if (!user?.studentId || !student) {
+      setSubmissionError('Your Firebase account is not linked to an active student profile.');
+      setIsSubmitting(false);
+      return;
+    }
 
-    // Auto-record submission as disqualified
     const submission: TestSubmission = {
       id: 'sub-dq-' + Date.now(),
       testId: test.id,
       testTitle: test.title,
       subjectName: test.subjectName,
-      studentId: user?.studentId || student?.studentId || 'DEV-STUDENT',
-      studentName: user?.name || student?.name || 'Student',
-      batch: student?.tuitionBatch || 'General Batch',
-      studyingClass: student?.studyingClass || 'Class 10',
+      studentId: user.studentId,
+      studentName: user.name,
+      batch: student.tuitionBatch,
+      studyingClass: student.studyingClass,
       answers,
       score: 0,
       totalMarks: test.totalMarks || 20,
@@ -276,9 +282,16 @@ export const SecureExamRunner: React.FC<SecureExamRunnerProps> = ({
       teacherFeedback: `DISQUALIFIED: Multiple exam proctoring security breaches detected (${reason}). Paper auto-submitted.`,
     };
 
-    DataService.saveSubmission(submission);
-    setIsExamCompleted(true);
-    exitFullscreen();
+    try {
+      await DataService.saveSubmission(submission);
+      setSubmissionError('');
+      setIsDisqualified(true);
+      setIsExamCompleted(true);
+      exitFullscreen();
+    } catch (error) {
+      setSubmissionError(error instanceof Error ? error.message : 'Disqualification report could not be saved to Firebase.');
+      setIsSubmitting(false);
+    }
   };
 
   // Timer countdown
@@ -313,9 +326,15 @@ export const SecureExamRunner: React.FC<SecureExamRunnerProps> = ({
   };
 
   // Normal submit and evaluate
-  const handleFinalSubmit = () => {
+  const handleFinalSubmit = async () => {
     if (isSubmitting || isExamCompleted) return;
     setIsSubmitting(true);
+    setSubmissionError('');
+    if (!user?.studentId || !student) {
+      setSubmissionError('Your Firebase account is not linked to an active student profile.');
+      setIsSubmitting(false);
+      return;
+    }
 
     let totalScore = 0;
     test.questions.forEach((q) => {
@@ -337,10 +356,10 @@ export const SecureExamRunner: React.FC<SecureExamRunnerProps> = ({
       testId: test.id,
       testTitle: test.title,
       subjectName: test.subjectName,
-      studentId: user?.studentId || student?.studentId || 'DEV-STUDENT',
-      studentName: user?.name || student?.name || 'Student',
-      batch: student?.tuitionBatch || 'Morning Batch A',
-      studyingClass: student?.studyingClass || 'Class 10',
+      studentId: user.studentId,
+      studentName: user.name,
+      batch: student.tuitionBatch,
+      studyingClass: student.studyingClass,
       answers,
       score: totalScore,
       totalMarks,
@@ -352,19 +371,22 @@ export const SecureExamRunner: React.FC<SecureExamRunnerProps> = ({
       teacherFeedback: 'Submitted online successfully under secure examination protocol.',
     };
 
-    DataService.saveSubmission(submission);
-    setIsExamCompleted(true);
-    setIsSubmitting(false);
-
     try {
-      confetti({
-        particleCount: 100,
-        spread: 70,
-        origin: { y: 0.6 },
-      });
-    } catch (e) {}
-
-    exitFullscreen();
+      await DataService.saveSubmission(submission);
+      setIsExamCompleted(true);
+      try {
+        confetti({
+          particleCount: 100,
+          spread: 70,
+          origin: { y: 0.6 },
+        });
+      } catch (e) {}
+      exitFullscreen();
+    } catch (error) {
+      setSubmissionError(error instanceof Error ? error.message : 'Exam answers could not be saved to Firebase.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const currentQ = test.questions[currentQIndex];
@@ -508,12 +530,13 @@ export const SecureExamRunner: React.FC<SecureExamRunnerProps> = ({
 
           {/* Submit Exam Button */}
           <button
+            disabled={isSubmitting || isExamCompleted}
             onClick={() => {
               if (window.confirm('Are you sure you want to finalize and submit this examination?')) {
                 handleFinalSubmit();
               }
             }}
-            className="flex items-center gap-1.5 px-3 sm:px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-md transition-colors"
+            className="flex items-center gap-1.5 px-3 sm:px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl shadow-md transition-colors"
           >
             <Send className="w-3.5 h-3.5" />
             <span>Submit</span>
@@ -522,6 +545,11 @@ export const SecureExamRunner: React.FC<SecureExamRunnerProps> = ({
       </header>
 
       {/* Main Examination View or Completion Screen */}
+      {submissionError && (
+        <div role="alert" className="mx-4 mt-4 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+          {submissionError}
+        </div>
+      )}
       {!isExamCompleted ? (
         <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
           {/* Question Paper Workspace */}

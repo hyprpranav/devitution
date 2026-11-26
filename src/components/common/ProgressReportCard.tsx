@@ -26,11 +26,13 @@ export const ProgressReportCard: React.FC<ProgressReportCardProps> = ({ student,
   const totalClasses = attendanceRecords.length;
   const presentCount = attendanceRecords.filter((a) => a.status === 'present').length;
   const lateCount = attendanceRecords.filter((a) => a.status === 'late').length;
-  const attendanceRate = totalClasses > 0 ? Math.round(((presentCount + lateCount * 0.5) / totalClasses) * 100) : 95;
+  const attendanceRate = totalClasses > 0
+    ? Math.round(((presentCount + lateCount * 0.5) / totalClasses) * 100)
+    : null;
 
   const totalScore = submissions.reduce((acc, curr) => acc + curr.score, 0);
   const totalPossible = submissions.reduce((acc, curr) => acc + curr.totalMarks, 0);
-  const averagePercentage = totalPossible > 0 ? Math.round((totalScore / totalPossible) * 100) : 90;
+  const averagePercentage = totalPossible > 0 ? Math.round((totalScore / totalPossible) * 100) : null;
 
   const getGrade = (pct: number) => {
     if (pct >= 90) return { grade: 'A+', text: 'Outstanding' };
@@ -40,7 +42,7 @@ export const ProgressReportCard: React.FC<ProgressReportCardProps> = ({ student,
     return { grade: 'D', text: 'Needs Improvement' };
   };
 
-  const overallGrade = getGrade(averagePercentage);
+  const overallGrade = averagePercentage === null ? null : getGrade(averagePercentage);
 
   const handlePrint = () => {
     PDFUtils.printElement('progress-report-print');
@@ -146,14 +148,14 @@ export const ProgressReportCard: React.FC<ProgressReportCardProps> = ({ student,
                   {submissions.length > 0 ? `${averagePercentage}%` : 'N/A'}
                 </h4>
                 <span className="inline-block px-2 py-0.5 bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300 text-[10px] font-semibold rounded-md mt-1">
-                  {submissions.length > 0 ? `Grade ${overallGrade.grade} (${overallGrade.text})` : 'New Admission'}
+                  {overallGrade ? `Grade ${overallGrade.grade} (${overallGrade.text})` : 'No graded assessments'}
                 </span>
               </div>
 
               <div className="p-4 bg-emerald-50/50 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900 rounded-xl text-center">
                 <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">Attendance Record</span>
                 <h4 className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
-                  {attendanceRate}%
+                  {attendanceRate === null ? 'N/A' : `${attendanceRate}%`}
                 </h4>
                 <span className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 block">
                   {presentCount} Present • {lateCount} Late • {totalClasses - presentCount - lateCount} Absent
@@ -166,45 +168,45 @@ export const ProgressReportCard: React.FC<ProgressReportCardProps> = ({ student,
                   {submissions.length}
                 </h4>
                 <span className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 block">
-                  {submissions.length > 0 ? `Total Marks: ${totalScore} / ${totalPossible}` : 'Mock Tests Scheduled'}
+                  {submissions.length > 0 ? `Total Marks: ${totalScore} / ${totalPossible}` : 'No assessments recorded'}
                 </span>
               </div>
             </div>
 
-            {/* Weekly & Monthly Performance Breakdown Table */}
+            {/* Recorded Assessment & Attendance Summary */}
             <div className="mb-6 p-4 bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 rounded-xl text-xs">
               <h4 className="font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-3 text-[11px] flex items-center gap-1.5">
                 <TrendingUp className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                <span>Weekly & Monthly Periodic Progress Matrix</span>
+                <span>Recorded Assessment &amp; Attendance Summary</span>
               </h4>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div className="p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-700">
-                  <span className="text-[10px] text-slate-400 font-semibold uppercase">Weekly Quizzes</span>
+                  <span className="text-[10px] text-slate-400 font-semibold uppercase">Recorded Assessments</span>
                   <p className="font-bold text-slate-800 dark:text-slate-200 text-sm mt-0.5">
-                    {submissions.length > 0 ? `${Math.min(100, averagePercentage + 2)}%` : 'Active'}
+                    {submissions.length}
                   </p>
-                  <span className="text-[9px] text-emerald-600 font-medium">Concept Reinforcement</span>
+                  <span className="text-[9px] text-slate-500 font-medium">Firebase records</span>
                 </div>
                 <div className="p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-700">
-                  <span className="text-[10px] text-slate-400 font-semibold uppercase">Monthly Revision Test</span>
+                  <span className="text-[10px] text-slate-400 font-semibold uppercase">Average Score</span>
                   <p className="font-bold text-slate-800 dark:text-slate-200 text-sm mt-0.5">
-                    {submissions.length > 0 ? `${averagePercentage}%` : 'Scheduled'}
+                    {averagePercentage === null ? 'N/A' : `${averagePercentage}%`}
                   </p>
-                  <span className="text-[9px] text-indigo-600 font-medium">Summative Review</span>
+                  <span className="text-[9px] text-slate-500 font-medium">Recorded submissions</span>
                 </div>
                 <div className="p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-700">
-                  <span className="text-[10px] text-slate-400 font-semibold uppercase">Board Model Exam</span>
+                  <span className="text-[10px] text-slate-400 font-semibold uppercase">Attendance Sessions</span>
                   <p className="font-bold text-slate-800 dark:text-slate-200 text-sm mt-0.5">
-                    {submissions.length > 0 ? `${Math.max(50, averagePercentage - 3)}%` : 'Term End'}
+                    {totalClasses}
                   </p>
-                  <span className="text-[9px] text-violet-600 font-medium">Full Syllabus Mock</span>
+                  <span className="text-[9px] text-slate-500 font-medium">Recorded attendance</span>
                 </div>
                 <div className="p-2.5 bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-700">
                   <span className="text-[10px] text-slate-400 font-semibold uppercase">Punctuality Score</span>
                   <p className="font-bold text-slate-800 dark:text-slate-200 text-sm mt-0.5">
-                    {attendanceRate}%
+                    {attendanceRate === null ? 'N/A' : `${attendanceRate}%`}
                   </p>
-                  <span className="text-[9px] text-teal-600 font-medium">Arrival & Discipline</span>
+                  <span className="text-[9px] text-slate-500 font-medium">Present and late count</span>
                 </div>
               </div>
             </div>
@@ -248,7 +250,7 @@ export const ProgressReportCard: React.FC<ProgressReportCardProps> = ({ student,
                               </span>
                             </td>
                             <td className="p-3 text-slate-500 dark:text-slate-400 italic">
-                              {sub.teacherFeedback || 'Well attempted.'}
+                              {sub.teacherFeedback || 'No teacher remarks recorded.'}
                             </td>
                           </tr>
                         );
@@ -280,9 +282,7 @@ export const ProgressReportCard: React.FC<ProgressReportCardProps> = ({ student,
                   Principal & Class Teacher Assessment:
                 </span>
                 <p className="text-slate-600 dark:text-slate-400 mt-1 italic leading-relaxed">
-                  {student.name} demonstrates consistently high conceptual grasp in core subjects. Active attendance
-                  and timely assignment submissions reflect diligent discipline. Strongly recommended to maintain
-                  consistent numerical problem solving and formula revision.
+                  No additional teacher remarks have been recorded for this student.
                 </p>
               </div>
 

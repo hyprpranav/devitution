@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
-import { DataService } from '../../services/dataService';
+import { FirebaseFunctionsService } from '../../services/firebaseFunctions';
 import { RegistrationRequest } from '../../types';
 import { PhotoUploadInput } from '../common/PhotoUploadInput';
 import {
@@ -38,6 +38,7 @@ export const LandingPage: React.FC = () => {
   const { login } = useAuth();
   const { language, setLanguage, t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
+  const isTamil = language === 'ta';
 
   // Modals state
   const [showSignInModal, setShowSignInModal] = useState(false);
@@ -52,21 +53,24 @@ export const LandingPage: React.FC = () => {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
   // Registration state
-  const [regForm, setRegForm] = useState<Partial<RegistrationRequest>>({
+  const [regForm, setRegForm] = useState<Partial<RegistrationRequest> & { password?: string }>({
     type: 'student',
     name: '',
     email: '',
     phone: '',
     password: '',
-    studyingClass: 'Class 10',
+    studyingClass: '',
     schoolName: '',
     parentName: '',
     parentContact: '',
-    tuitionBatch: 'Morning Batch A (6:00 AM - 7:30 AM)',
+    residentialAddress: '',
+    tuitionBatch: '',
     qualifications: '',
     photo: '',
   });
   const [regSuccess, setRegSuccess] = useState(false);
+  const [regError, setRegError] = useState('');
+  const [isRegistering, setIsRegistering] = useState(false);
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,30 +90,47 @@ export const LandingPage: React.FC = () => {
     }
   };
 
-  const handleRegisterSubmit = (e: React.FormEvent) => {
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!regForm.name || !regForm.email || !regForm.phone) return;
+    setRegError('');
+    if (!regForm.name?.trim() || !regForm.email?.trim() || !regForm.phone?.trim() || !regForm.password) {
+      setRegError('Enter your name, email, phone number, and password before submitting.');
+      return;
+    }
+    if (registerType === 'student' && !regForm.studyingClass) {
+      setRegError('Select the student class before submitting.');
+      return;
+    }
+    if (regForm.password.length < 8) {
+      setRegError('Choose a password with at least 8 characters.');
+      return;
+    }
 
-    const request: RegistrationRequest = {
-      id: 'req-' + Date.now(),
+    const request: Omit<RegistrationRequest, 'id' | 'status' | 'requestedAt'> = {
       type: registerType,
       name: regForm.name,
       email: regForm.email.toLowerCase().trim(),
       phone: regForm.phone,
-      password: regForm.password || 'Student@123',
       studyingClass: regForm.studyingClass,
       schoolName: regForm.schoolName,
       parentName: regForm.parentName,
       parentContact: regForm.parentContact,
+      residentialAddress: regForm.residentialAddress,
       tuitionBatch: regForm.tuitionBatch,
       qualifications: regForm.qualifications,
       photo: regForm.photo,
-      status: 'pending',
-      requestedAt: new Date().toISOString(),
+      subjectsTaught: registerType === 'teacher' ? [] : undefined,
     };
 
-    DataService.saveRegistrationRequest(request);
-    setRegSuccess(true);
+    setIsRegistering(true);
+    try {
+      await FirebaseFunctionsService.submitRegistrationRequest(request, regForm.password);
+      setRegSuccess(true);
+    } catch (error) {
+      setRegError(error instanceof Error ? error.message : 'Could not submit the application to Firebase.');
+    } finally {
+      setIsRegistering(false);
+    }
   };
 
   return (
@@ -127,7 +148,7 @@ export const LandingPage: React.FC = () => {
                 Devitution
               </span>
               <span className="text-[10px] uppercase font-bold tracking-widest text-slate-400">
-                Academy of Excellence
+                {isTamil ? 'சிறந்த கல்வி மையம்' : 'Academy of Excellence'}
               </span>
             </div>
           </div>
@@ -135,16 +156,16 @@ export const LandingPage: React.FC = () => {
           {/* Nav Links (Desktop) */}
           <nav className="hidden md:flex items-center gap-8 text-xs font-semibold text-slate-600 dark:text-slate-300">
             <a href="#features" className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">
-              Platform Features
+              {isTamil ? 'தள அம்சங்கள்' : 'Platform Features'}
             </a>
             <a href="#examination" className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">
-              Secure Online Exams
+              {isTamil ? 'பாதுகாப்பான இணையத் தேர்வுகள்' : 'Secure Online Exams'}
             </a>
             <a href="#roles" className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">
-              User Roles
+              {isTamil ? 'பயனர் பங்குகள்' : 'User Roles'}
             </a>
             <a href="#about" className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">
-              About Academy
+              {isTamil ? 'கல்வி மையம் பற்றி' : 'About Academy'}
             </a>
           </nav>
 
@@ -175,7 +196,7 @@ export const LandingPage: React.FC = () => {
               }}
               className="hidden sm:flex items-center gap-1.5 px-3.5 py-1.5 border border-indigo-500/30 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-xs font-bold rounded-xl transition-colors"
             >
-              <span>Apply for Admission</span>
+              <span>{isTamil ? 'சேர்க்கைக்கு விண்ணப்பிக்கவும்' : 'Apply for Admission'}</span>
             </button>
 
             {/* Sign In CTA */}
@@ -184,7 +205,7 @@ export const LandingPage: React.FC = () => {
               className="flex items-center gap-1.5 px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-md shadow-indigo-600/20 transition-all hover:scale-102"
             >
               <User className="w-3.5 h-3.5" />
-              <span>Portal Sign In</span>
+              <span>{isTamil ? 'உள்நுழைக' : 'Portal Sign In'}</span>
             </button>
           </div>
         </div>
@@ -199,17 +220,25 @@ export const LandingPage: React.FC = () => {
           {/* Badge */}
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/80 text-indigo-700 dark:text-indigo-300 text-xs font-bold tracking-wide animate-fade-in">
             <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
-            <span>CBSE & State Board Academic Excellence • Admissions Open 2026-2027</span>
+            <span>
+              {isTamil
+                ? 'CBSE மற்றும் மாநிலப் பாடத்திட்டக் கல்வி • 2026-2027 சேர்க்கை நடைபெறுகிறது'
+                : 'CBSE & State Board Academic Excellence • Admissions Open 2026-2027'}
+            </span>
           </div>
 
           {/* Headline */}
           <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-slate-900 dark:text-white max-w-4xl mx-auto leading-[1.15]">
-            Smart Tuition Centre Management &amp; Modern Learning Platform
+            {isTamil
+              ? 'நவீன கற்றல் தளம் மற்றும் ஸ்மார்ட் டியூஷன் மைய மேலாண்மை'
+              : 'Smart Tuition Centre Management & Modern Learning Platform'}
           </h1>
 
           {/* Subtitle */}
           <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 max-w-2xl mx-auto leading-relaxed">
-            Centralized academic platform managing students, faculty mentors, attendance with QR kiosk, Cloudinary cloud study materials, AI-powered question paper OCR scanning, and secure proctored online examinations.
+            {isTamil
+              ? 'மாணவர்கள், ஆசிரியர்கள், QR வருகைப் பதிவு, Cloudinary பாடக் குறிப்புகள், AI வினாத்தாள் ஸ்கேனர் மற்றும் பாதுகாப்பான இணையத் தேர்வுகளை ஒரே தளத்தில் நிர்வகிக்கவும்.'
+              : 'Centralized academic platform managing students, faculty mentors, attendance with QR kiosk, Cloudinary cloud study materials, AI-powered question paper OCR scanning, and secure proctored online examinations.'}
           </p>
 
           {/* Hero CTAs */}
@@ -218,7 +247,7 @@ export const LandingPage: React.FC = () => {
               onClick={() => setShowSignInModal(true)}
               className="w-full sm:w-auto px-7 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs sm:text-sm rounded-2xl shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 transition-all hover:scale-102"
             >
-              <span>Access Your Portal</span>
+              <span>{isTamil ? 'உங்கள் தளத்திற்குச் செல்லவும்' : 'Access Your Portal'}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
 
@@ -229,7 +258,7 @@ export const LandingPage: React.FC = () => {
               }}
               className="w-full sm:w-auto px-7 py-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-850 text-slate-800 dark:text-slate-200 font-bold text-xs sm:text-sm rounded-2xl shadow-xs transition-colors"
             >
-              <span>New Student & Staff Application</span>
+              <span>{isTamil ? 'மாணவர் / பணியாளர் விண்ணப்பம்' : 'New Student & Staff Application'}</span>
             </button>
           </div>
 
@@ -240,31 +269,45 @@ export const LandingPage: React.FC = () => {
                 <Users className="w-4 h-4" />
               </div>
               <div className="text-xl font-extrabold text-slate-900 dark:text-white">3-Role LMS</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">Admin, Teacher & Student</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                {isTamil ? 'நிர்வாகி, ஆசிரியர் மற்றும் மாணவர்' : 'Admin, Teacher & Student'}
+              </div>
             </div>
 
             <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
               <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mb-2">
                 <ShieldCheck className="w-4 h-4" />
               </div>
-              <div className="text-xl font-extrabold text-slate-900 dark:text-white">Anti-Cheating</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">Fullscreen & Privacy Shield</div>
+              <div className="text-xl font-extrabold text-slate-900 dark:text-white">
+                {isTamil ? 'தேர்வு பாதுகாப்பு' : 'Anti-Cheating'}
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                {isTamil ? 'முழுத்திரை மற்றும் தனியுரிமை பாதுகாப்பு' : 'Fullscreen & Privacy Shield'}
+              </div>
             </div>
 
             <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
               <div className="w-8 h-8 rounded-xl bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center mb-2">
                 <Sparkles className="w-4 h-4" />
               </div>
-              <div className="text-xl font-extrabold text-slate-900 dark:text-white">AI OCR Scanner</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">Question Paper Extraction</div>
+              <div className="text-xl font-extrabold text-slate-900 dark:text-white">
+                {isTamil ? 'AI வினாத்தாள் ஸ்கேனர்' : 'AI OCR Scanner'}
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                {isTamil ? 'வினாத்தாளிலிருந்து வினாக்களைப் பிரித்தெடுக்கவும்' : 'Question Paper Extraction'}
+              </div>
             </div>
 
             <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
               <div className="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-2">
                 <QrCode className="w-4 h-4" />
               </div>
-              <div className="text-xl font-extrabold text-slate-900 dark:text-white">QR Attendance</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">Kiosk & ID Cards</div>
+              <div className="text-xl font-extrabold text-slate-900 dark:text-white">
+                {isTamil ? 'QR வருகைப் பதிவு' : 'QR Attendance'}
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                {isTamil ? 'கியோஸ்க் மற்றும் அடையாள அட்டைகள்' : 'Kiosk & ID Cards'}
+              </div>
             </div>
           </div>
         </div>
@@ -275,10 +318,12 @@ export const LandingPage: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
           <div className="text-center max-w-2xl mx-auto space-y-2">
             <span className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-              Complete Educational Ecosystem
+              {isTamil ? 'முழுமையான கல்வி அமைப்பு' : 'Complete Educational Ecosystem'}
             </span>
             <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-              Engineered for Modern Tuition Centres &amp; Coaching Academies
+              {isTamil
+                ? 'நவீன டியூஷன் மையங்கள் மற்றும் பயிற்சி நிறுவனங்களுக்காக'
+                : 'Engineered for Modern Tuition Centres & Coaching Academies'}
             </h2>
           </div>
 
@@ -289,10 +334,12 @@ export const LandingPage: React.FC = () => {
                 <BookOpen className="w-5 h-5" />
               </div>
               <h3 className="font-extrabold text-slate-900 dark:text-white text-base">
-                Curriculum & Cloud Materials
+                {isTamil ? 'பாடத்திட்டம் மற்றும் மேகக் குறிப்புகள்' : 'Curriculum & Cloud Materials'}
               </h3>
               <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Structured Subject → Chapter → Topic hierarchy. Faculty can upload PDF notes, practice guides, and question papers directly stored in Cloudinary cloud.
+                {isTamil
+                  ? 'பாடம் → அத்தியாயம் → தலைப்பு என ஒழுங்கமைக்கவும். ஆசிரியர்கள் PDF குறிப்புகள், பயிற்சி வழிகாட்டிகள் மற்றும் வினாத்தாள்களை Cloudinary-இல் பதிவேற்றலாம்.'
+                  : 'Structured Subject → Chapter → Topic hierarchy. Faculty can upload PDF notes, practice guides, and question papers directly stored in Cloudinary cloud.'}
               </p>
             </div>
 
@@ -302,10 +349,12 @@ export const LandingPage: React.FC = () => {
                 <Sparkles className="w-5 h-5" />
               </div>
               <h3 className="font-extrabold text-slate-900 dark:text-white text-base">
-                AI Question Paper Extraction
+                {isTamil ? 'AI வினாத்தாள் பிரித்தெடுத்தல்' : 'AI Question Paper Extraction'}
               </h3>
               <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Upload or snap photos of printed/handwritten unit tests. AI automatically isolates questions, options, marks, and sections with instant editing into tests or practice worksheets.
+                {isTamil
+                  ? 'அச்சிடப்பட்ட அல்லது கையால் எழுதப்பட்ட வினாத்தாள்களைப் பதிவேற்றவும். AI வினாக்கள், விருப்பங்கள், மதிப்பெண்கள் மற்றும் பகுதிகளைப் பிரித்து, தேர்வுகள் அல்லது பயிற்சித் தாள்களாக மாற்ற உதவும்.'
+                  : 'Upload or snap photos of printed/handwritten unit tests. AI automatically isolates questions, options, marks, and sections with instant editing into tests or practice worksheets.'}
               </p>
             </div>
 
@@ -315,10 +364,12 @@ export const LandingPage: React.FC = () => {
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <h3 className="font-extrabold text-slate-900 dark:text-white text-base">
-                Secure Exam Hall & Anti-Cheating
+                {isTamil ? 'பாதுகாப்பான தேர்வு மற்றும் மோசடி தடுப்பு' : 'Secure Exam Hall & Anti-Cheating'}
               </h3>
               <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Full-screen enforcement on phones & laptops. Instant privacy screen blackouts on focus loss, shortcut blocking, and auto-disqualification on 3 violations.
+                {isTamil
+                  ? 'தொலைபேசி மற்றும் கணினிகளில் முழுத்திரைத் தேர்வு. கவனம் மாறும்போது தனியுரிமைத் திரை, குறுக்குவழி தடுப்பு மற்றும் விதிமீறல்களுக்கான கண்காணிப்பு.'
+                  : 'Full-screen enforcement on phones & laptops. Instant privacy screen blackouts on focus loss, shortcut blocking, and auto-disqualification on 3 violations.'}
               </p>
             </div>
           </div>
@@ -330,15 +381,15 @@ export const LandingPage: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2 font-bold text-slate-700 dark:text-slate-300">
             <GraduationCap className="w-4 h-4 text-indigo-600" />
-            <span>Devitution Academy of Excellence</span>
+            <span>{isTamil ? 'தேவிட்டியூஷன் சிறந்த கல்வி மையம்' : 'Devitution Academy of Excellence'}</span>
           </div>
           <div>© {new Date().getFullYear()} Devitution LMS. All rights reserved.</div>
           <div className="flex items-center gap-4 text-[11px]">
             <button onClick={() => setShowSignInModal(true)} className="hover:text-indigo-600 font-semibold">
-              Admin & Student Login
+              {isTamil ? 'நிர்வாகி / மாணவர் உள்நுழைவு' : 'Admin & Student Login'}
             </button>
             <button onClick={() => setShowRegisterModal(true)} className="hover:text-indigo-600 font-semibold">
-              Admission Registration
+              {isTamil ? 'சேர்க்கைப் பதிவு' : 'Admission Registration'}
             </button>
           </div>
         </div>
@@ -362,10 +413,12 @@ export const LandingPage: React.FC = () => {
                 <GraduationCap className="w-6 h-6" />
               </div>
               <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">
-                Sign In to Devitution
+                {isTamil ? 'தேவிட்டியூஷனில் உள்நுழைக' : 'Sign In to Devitution'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Enter your Username or Email Address to access your portal
+                {isTamil
+                  ? 'உங்கள் தளத்தை அணுக பயனர் பெயர் அல்லது மின்னஞ்சலை உள்ளிடவும்'
+                  : 'Enter the email address linked to your Firebase account'}
               </p>
             </div>
 
@@ -379,7 +432,7 @@ export const LandingPage: React.FC = () => {
             <form onSubmit={handleLoginSubmit} className="space-y-4 text-xs">
               <div>
                 <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
-                  Username or Email Address
+                  {isTamil ? 'மின்னஞ்சல் முகவரி' : 'Email Address'}
                 </label>
                 <div className="relative">
                   <input
@@ -387,7 +440,7 @@ export const LandingPage: React.FC = () => {
                     required
                     value={loginIdentifier}
                     onChange={(e) => setLoginIdentifier(e.target.value)}
-                    placeholder="e.g. devitution7 or student@gmail.com"
+                    placeholder="yourname@example.com"
                     className="w-full pl-9 pr-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs focus:ring-2 focus:ring-indigo-500"
                   />
                   <User className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
@@ -396,7 +449,7 @@ export const LandingPage: React.FC = () => {
 
               <div>
                 <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
-                  Password
+                  {isTamil ? 'கடவுச்சொல்' : 'Password'}
                 </label>
                 <div className="relative">
                   <input
@@ -423,14 +476,18 @@ export const LandingPage: React.FC = () => {
                 disabled={isLoggingIn}
                 className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-1.5"
               >
-                <span>{isLoggingIn ? 'Verifying...' : 'Sign In to Portal'}</span>
+                <span>
+                  {isLoggingIn
+                    ? isTamil ? 'சரிபார்க்கிறது...' : 'Verifying...'
+                    : isTamil ? 'உள்நுழைக' : 'Sign In to Portal'}
+                </span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </form>
 
             <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-center">
               <span className="text-[11px] text-slate-400">
-                Don't have an approved account yet?{' '}
+                {isTamil ? 'கணக்கு இன்னும் அங்கீகரிக்கப்படவில்லையா?' : "Don't have an approved account yet?"}{' '}
                 <button
                   onClick={() => {
                     setShowSignInModal(false);
@@ -439,7 +496,7 @@ export const LandingPage: React.FC = () => {
                   }}
                   className="font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
                 >
-                  Apply Here
+                  {isTamil ? 'இங்கே விண்ணப்பிக்கவும்' : 'Apply Here'}
                 </button>
               </span>
             </div>
@@ -464,10 +521,14 @@ export const LandingPage: React.FC = () => {
               <>
                 <div>
                   <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">
-                    Apply for Tuition Admission or Faculty Staff
+                    {isTamil
+                      ? 'மாணவர் சேர்க்கை அல்லது ஆசிரியர் பணிக்கு விண்ணப்பிக்கவும்'
+                      : 'Apply for Tuition Admission or Faculty Staff'}
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    Your application will be sent directly to the Admin Dashboard for instant verification and approval.
+                    {isTamil
+                      ? 'உங்கள் விண்ணப்பம் சரிபார்ப்பு மற்றும் ஒப்புதலுக்காக நிர்வாகப் பலகைக்கு அனுப்பப்படும்.'
+                      : 'Your application will be sent directly to the Admin Dashboard for instant verification and approval.'}
                   </p>
                 </div>
 
@@ -482,7 +543,7 @@ export const LandingPage: React.FC = () => {
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
                     }`}
                   >
-                    Student Admission Request
+                    {isTamil ? 'மாணவர் சேர்க்கை விண்ணப்பம்' : 'Student Admission Request'}
                   </button>
                   <button
                     type="button"
@@ -493,7 +554,7 @@ export const LandingPage: React.FC = () => {
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
                     }`}
                   >
-                    Teacher / Staff Application
+                    {isTamil ? 'ஆசிரியர் / பணியாளர் விண்ணப்பம்' : 'Teacher / Staff Application'}
                   </button>
                 </div>
 
@@ -502,8 +563,12 @@ export const LandingPage: React.FC = () => {
                   <PhotoUploadInput
                     value={regForm.photo}
                     onChange={(url) => setRegForm({ ...regForm, photo: url })}
-                    label={registerType === 'student' ? 'Student Profile Photo' : 'Teacher Profile Photo'}
-                    subLabel="(Optional — snap from camera or upload later)"
+                    label={registerType === 'student'
+                      ? isTamil ? 'மாணவர் சுயவிவரப் படம்' : 'Student Profile Photo'
+                      : isTamil ? 'ஆசிரியர் சுயவிவரப் படம்' : 'Teacher Profile Photo'}
+                    subLabel={isTamil
+                      ? '(விருப்பமானது — படம் எடுக்கவும் அல்லது பின்னர் பதிவேற்றவும்)'
+                      : '(Optional — snap from camera or upload later)'}
                   />
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -556,6 +621,7 @@ export const LandingPage: React.FC = () => {
                       <input
                         type="password"
                         required
+                        minLength={8}
                         value={regForm.password}
                         onChange={(e) => setRegForm({ ...regForm, password: e.target.value })}
                         placeholder="Create your password"
@@ -570,15 +636,30 @@ export const LandingPage: React.FC = () => {
                             Studying Class / Standard *
                           </label>
                           <select
+                            required
                             value={regForm.studyingClass}
                             onChange={(e) => setRegForm({ ...regForm, studyingClass: e.target.value })}
                             className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
                           >
+                            <option value="">Select a class</option>
                             <option value="Class 10">Class 10 (SSLC / CBSE)</option>
                             <option value="Class 11">Class 11 (Higher Secondary)</option>
                             <option value="Class 12">Class 12 (Board Exam Batch)</option>
                             <option value="Class 9">Class 9 (Foundation)</option>
                           </select>
+                        </div>
+
+                        <div>
+                          <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
+                            Tuition Batch
+                          </label>
+                          <input
+                            type="text"
+                            value={regForm.tuitionBatch}
+                            onChange={(e) => setRegForm({ ...regForm, tuitionBatch: e.target.value })}
+                            placeholder="Enter your batch, if known"
+                            className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
+                          />
                         </div>
 
                         <div>
@@ -619,6 +700,18 @@ export const LandingPage: React.FC = () => {
                             className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
                           />
                         </div>
+                        <div className="sm:col-span-2">
+                          <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
+                            Residential Address
+                          </label>
+                          <input
+                            type="text"
+                            value={regForm.residentialAddress}
+                            onChange={(e) => setRegForm({ ...regForm, residentialAddress: e.target.value })}
+                            placeholder="Student's residential address"
+                            className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
+                          />
+                        </div>
                       </>
                     ) : (
                       <>
@@ -639,12 +732,18 @@ export const LandingPage: React.FC = () => {
                     )}
                   </div>
 
+                  {regError && (
+                    <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">
+                      {regError}
+                    </p>
+                  )}
                   <button
                     type="submit"
-                    className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-1.5"
+                    disabled={isRegistering}
+                    className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-1.5"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>Submit Application for Admin Approval</span>
+                    <span>{isRegistering ? 'Submitting...' : 'Submit Application for Admin Approval'}</span>
                   </button>
                 </form>
               </>

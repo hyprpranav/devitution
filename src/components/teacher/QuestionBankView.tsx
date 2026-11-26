@@ -26,7 +26,7 @@ export const QuestionBankView: React.FC = () => {
 
   // AI Generator Modal
   const [isAIGeneratorOpen, setIsAIGeneratorOpen] = useState(false);
-  const [aiTopic, setAiTopic] = useState('Light reflection, spherical mirrors, and lens formula');
+  const [aiTopic, setAiTopic] = useState('');
   const [aiSubjectId, setAiSubjectId] = useState(subjects[0]?.id || '');
   const [aiCount, setAiCount] = useState(3);
   const [aiDifficulty, setAiDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium');
@@ -46,24 +46,36 @@ export const QuestionBankView: React.FC = () => {
     return matchesSub && matchesType && matchesSearch;
   });
 
-  const handleDelete = (id: string) => {
+  const handleDelete = async (id: string) => {
     if (window.confirm('Delete this question from question bank?')) {
-      DataService.deleteQuestion(id);
-      refreshList();
+      try {
+        await DataService.deleteQuestion(id);
+        refreshList();
+      } catch (error) {
+        alert(error instanceof Error ? error.message : 'Question could not be deleted from Firebase.');
+      }
     }
   };
 
   const handleGenerateQuestions = async () => {
+    const subjectObj = subjects.find((s) => s.id === aiSubjectId);
+    if (!subjectObj || !aiTopic.trim()) {
+      alert('Select a Firebase subject and enter the topic or study notes for question generation.');
+      return;
+    }
     setIsGenerating(true);
     try {
-      const subjectObj = subjects.find((s) => s.id === aiSubjectId);
       const generated = await AIService.generateQuestionsFromTopic(
         aiTopic,
-        subjectObj?.name || 'Science',
+        subjectObj.name,
         aiCount,
         aiDifficulty
       );
-      setGeneratedPreview(generated);
+      setGeneratedPreview(generated.map((question, index) => ({
+        ...question,
+        id: `question-${Date.now()}-${index}`,
+        subjectId: subjectObj.id,
+      })));
     } catch (e) {
       console.error(e);
       alert('Error generating questions.');
@@ -72,13 +84,17 @@ export const QuestionBankView: React.FC = () => {
     }
   };
 
-  const handleSaveGeneratedToBank = () => {
+  const handleSaveGeneratedToBank = async () => {
     if (generatedPreview.length === 0) return;
-    DataService.bulkSaveQuestions(generatedPreview);
-    refreshList();
-    setIsAIGeneratorOpen(false);
-    setGeneratedPreview([]);
-    alert(`${generatedPreview.length} questions added to Question Bank!`);
+    try {
+      await DataService.bulkSaveQuestions(generatedPreview);
+      refreshList();
+      setIsAIGeneratorOpen(false);
+      setGeneratedPreview([]);
+      alert(`${generatedPreview.length} questions added to Question Bank!`);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Questions could not be saved to Firebase.');
+    }
   };
 
   return (
@@ -161,7 +177,7 @@ export const QuestionBankView: React.FC = () => {
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex items-center gap-2">
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                      {subject?.name || 'General Science'}
+                      {subject?.name || 'Unassigned'}
                     </span>
                     <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 uppercase">
                       {q.type}

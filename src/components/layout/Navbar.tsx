@@ -12,9 +12,6 @@ import {
   User as UserIcon,
   LogOut,
   KeyRound,
-  Shield,
-  BookOpen,
-  UserCheck,
   Menu,
   IdCard,
 } from 'lucide-react';
@@ -33,7 +30,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenChangePassword,
   onOpenIdCard,
 }) => {
-  const { user, role, switchRole, logout } = useAuth();
+  const { user, role, logout } = useAuth();
   const { language, setLanguage, t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
@@ -43,10 +40,10 @@ export const Navbar: React.FC<NavbarProps> = ({
     (n) => (n.targetRole === 'all' || n.targetRole === role) && !n.isRead
   ).length;
 
-  const roleConfig: Record<UserRole, { labelEn: string; labelTa: string; color: string; icon: any }> = {
-    admin: { labelEn: 'Admin', labelTa: 'நிர்வாகி', color: 'bg-indigo-600 text-white', icon: Shield },
-    teacher: { labelEn: 'Teacher', labelTa: 'ஆசிரியர்', color: 'bg-emerald-600 text-white', icon: BookOpen },
-    student: { labelEn: 'Student', labelTa: 'மாணவர்', color: 'bg-blue-600 text-white', icon: UserCheck },
+  const roleConfig: Record<UserRole, { labelEn: string; labelTa: string }> = {
+    admin: { labelEn: 'Admin', labelTa: 'நிர்வாகி' },
+    teacher: { labelEn: 'Teacher', labelTa: 'ஆசிரியர்' },
+    student: { labelEn: 'Student', labelTa: 'மாணவர்' },
   };
 
   return (
@@ -79,31 +76,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               </p>
             </div>
           </div>
-        </div>
-
-        {/* Center: Quick Demo Role Switcher */}
-        <div className="hidden md:flex items-center p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl border border-slate-200/60 dark:border-slate-700/60">
-          <span className="text-[11px] font-semibold text-slate-400 px-2 uppercase tracking-wider">
-            {language === 'ta' ? 'பங்கு' : 'Role'}:
-          </span>
-          {(['admin', 'teacher', 'student'] as UserRole[]).map((r) => {
-            const isCurrent = role === r;
-            const Icon = roleConfig[r].icon;
-            return (
-              <button
-                key={r}
-                onClick={() => switchRole(r)}
-                className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium transition-all ${
-                  isCurrent
-                    ? `${roleConfig[r].color} shadow-xs font-semibold`
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{language === 'ta' ? roleConfig[r].labelTa : roleConfig[r].labelEn}</span>
-              </button>
-            );
-          })}
         </div>
 
         {/* Right: Controls & Profile */}
@@ -200,7 +172,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
 
                 <button
-                  onClick={logout}
+                  onClick={() => {
+                    void logout().catch((error: unknown) => {
+                      alert(error instanceof Error ? error.message : 'Unable to sign out.');
+                    });
+                  }}
                   className="w-full px-4 py-2 text-left flex items-center gap-2 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400"
                 >
                   <LogOut className="w-4 h-4" />

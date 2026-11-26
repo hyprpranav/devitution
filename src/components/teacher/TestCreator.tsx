@@ -43,13 +43,13 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
   const [chapterTopic, setChapterTopic] = useState('');
   const [durationMinutes, setDurationMinutes] = useState(30);
   const [startDate, setStartDate] = useState(() => new Date().toISOString().split('T')[0]);
-  const [startTime, setStartTime] = useState('09:00');
+  const [startTime, setStartTime] = useState('');
   const [endDate, setEndDate] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 7);
     return d.toISOString().split('T')[0];
   });
-  const [endTime, setEndTime] = useState('23:59');
+  const [endTime, setEndTime] = useState('');
   const [instructions, setInstructions] = useState(
     '1. Full-screen mode is required. 2. Tab switching will trigger cheating warnings and notify the instructor. 3. Answers are auto-submitted on timer expiration.'
   );
@@ -57,15 +57,15 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
   const [negativeMarkValue, setNegativeMarkValue] = useState(0.25);
   const [attemptsAllowed, setAttemptsAllowed] = useState(1);
   const [assignedType, setAssignedType] = useState<'all' | 'class' | 'batch' | 'students'>('class');
-  const [assignedTargets, setAssignedTargets] = useState<string[]>(['Class 10']);
+  const [assignedTarget, setAssignedTarget] = useState('');
   const [questions, setQuestions] = useState<Question[]>(initialQuestions);
 
   // Manual Question Add
   const [showQuestionModal, setShowQuestionModal] = useState(false);
   const [newQText, setNewQText] = useState('');
   const [newQType, setNewQType] = useState<QuestionType>('mcq');
-  const [newQOptions, setNewQOptions] = useState<string[]>(['A. ', 'B. ', 'C. ', 'D. ']);
-  const [newQCorrect, setNewQCorrect] = useState('A. ');
+  const [newQOptions, setNewQOptions] = useState<string[]>(['', '', '', '']);
+  const [newQCorrect, setNewQCorrect] = useState('');
   const [newQMarks, setNewQMarks] = useState(1);
   const [newQSection, setNewQSection] = useState('Section A');
 
@@ -73,13 +73,21 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
   const [showBankModal, setShowBankModal] = useState(false);
 
   const selectedSubject = subjects.find((s) => s.id === subjectId) || subjects[0];
+  const assignmentTargets = assignedType === 'class'
+    ? [...new Set(subjects.map((subject) => subject.studyingClass).filter(Boolean))]
+    : [...new Set(students.map((student) => student.tuitionBatch).filter((batch): batch is string => !!batch))];
   const totalCalculatedMarks = questions.reduce((acc, curr) => acc + (curr.marks || 1), 0);
 
   const handleAddQuestionFromModal = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!selectedSubject || !newQText.trim() || !newQCorrect.trim() ||
+      (newQType === 'mcq' && newQOptions.some((option) => !option.trim()))) {
+      alert('Select a subject and enter the question, answer key, and all MCQ options.');
+      return;
+    }
     const created: Question = {
       id: 'q-manual-' + Date.now(),
-      subjectId,
+      subjectId: selectedSubject.id,
       questionNumber: questions.length + 1,
       questionText: newQText,
       type: newQType,
@@ -99,13 +107,17 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
     setShowBankModal(false);
   };
 
-  const handleSaveTest = (isPublish: boolean) => {
-    if (!title) {
-      alert('Please enter a test title');
+  const handleSaveTest = async (isPublish: boolean) => {
+    if (!title.trim() || !selectedSubject || !user) {
+      alert('Enter a test title, choose a Firebase subject, and sign in as staff.');
       return;
     }
     if (questions.length === 0) {
       alert('Please add at least one question to the examination');
+      return;
+    }
+    if (assignedType !== 'all' && !assignedTarget) {
+      alert('Choose a class or batch for this test.');
       return;
     }
 
@@ -114,7 +126,7 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
       title,
       subjectId,
       subjectName: selectedSubject.name,
-      chapterTopic: chapterTopic || 'Comprehensive Unit Test',
+      chapterTopic,
       totalMarks: totalCalculatedMarks,
       durationMinutes: Number(durationMinutes) || 30,
       startDate,
@@ -126,37 +138,53 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
       negativeMarkValue: negativeMarking ? Number(negativeMarkValue) : undefined,
       attemptsAllowed: Number(attemptsAllowed) || 1,
       assignedType,
-      assignedTargets,
+      assignedTargets: assignedType === 'all' ? [] : [assignedTarget],
       questions,
       isPublished: isPublish,
       resultsReleased: false,
-      createdBy: user?.name || 'Faculty Mentor',
+      createdBy: user.name,
       createdAt: new Date().toISOString().split('T')[0],
     };
 
-    DataService.saveTest(testToSave);
-    setTestList(DataService.getTests());
-    setIsCreating(false);
-    if (onFinish) onFinish();
-    alert(`Test "${title}" saved and ${isPublish ? 'published' : 'drafted'} successfully!`);
-  };
-
-  const handleTogglePublish = (t: Test) => {
-    const updated = { ...t, isPublished: !t.isPublished };
-    DataService.saveTest(updated);
-    setTestList(DataService.getTests());
-  };
-
-  const handleToggleResults = (t: Test) => {
-    const updated = { ...t, resultsReleased: !t.resultsReleased };
-    DataService.saveTest(updated);
-    setTestList(DataService.getTests());
-  };
-
-  const handleDeleteTest = (id: string) => {
-    if (window.confirm('Delete this test?')) {
-      DataService.deleteTest(id);
+    try {
+      await DataService.saveTest(testToSave);
       setTestList(DataService.getTests());
+      setIsCreating(false);
+      if (onFinish) onFinish();
+      alert(`Test "${title}" saved and ${isPublish ? 'published' : 'drafted'} successfully!`);
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Test could not be saved to Firebase.');
+    }
+  };
+
+  const handleTogglePublish = async (t: Test) => {
+    const updated = { ...t, isPublished: !t.isPublished };
+    try {
+      await DataService.saveTest(updated);
+      setTestList(DataService.getTests());
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Test could not be updated in Firebase.');
+    }
+  };
+
+  const handleToggleResults = async (t: Test) => {
+    const updated = { ...t, resultsReleased: !t.resultsReleased };
+    try {
+      await DataService.saveTest(updated);
+      setTestList(DataService.getTests());
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Test results could not be updated in Firebase.');
+    }
+  };
+
+  const handleDeleteTest = async (id: string) => {
+    if (window.confirm('Delete this test?')) {
+      try {
+        await DataService.deleteTest(id);
+        setTestList(DataService.getTests());
+      } catch (error) {
+        alert(error instanceof Error ? error.message : 'Test could not be deleted from Firebase.');
+      }
     }
   };
 
@@ -406,7 +434,10 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
                 <label className="block font-semibold mb-1">Target Student Assignment *</label>
                 <select
                   value={assignedType}
-                  onChange={(e) => setAssignedType(e.target.value as any)}
+                  onChange={(e) => {
+                    setAssignedType(e.target.value as typeof assignedType);
+                    setAssignedTarget('');
+                  }}
                   className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 rounded-xl font-semibold"
                 >
                   <option value="class">Entire Class (e.g. Class 10)</option>
@@ -414,6 +445,24 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
                   <option value="all">All Enrolled Students</option>
                 </select>
               </div>
+
+              {assignedType !== 'all' && (
+                <div>
+                  <label className="block font-semibold mb-1">
+                    {assignedType === 'class' ? 'Class' : 'Batch'} *
+                  </label>
+                  <select
+                    value={assignedTarget}
+                    onChange={(e) => setAssignedTarget(e.target.value)}
+                    className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 rounded-xl"
+                  >
+                    <option value="">Select {assignedType}</option>
+                    {assignmentTargets.map((target) => (
+                      <option key={target} value={target}>{target}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="sm:col-span-3">
                 <label className="block font-semibold mb-1">Examination Instructions</label>

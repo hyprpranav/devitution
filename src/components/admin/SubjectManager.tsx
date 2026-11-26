@@ -46,10 +46,10 @@ export const SubjectManager: React.FC = () => {
   const [newSubject, setNewSubject] = useState<Partial<Subject>>({
     name: '',
     code: '',
-    studyingClass: 'Class 10',
+    studyingClass: '',
     description: '',
     color: 'from-blue-600 to-indigo-600',
-    chaptersCount: 1,
+    chaptersCount: 0,
   });
 
   // New Chapter Form
@@ -72,6 +72,7 @@ export const SubjectManager: React.FC = () => {
   const [selectedUploadFile, setSelectedUploadFile] = useState<File | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [isUploading, setIsUploading] = useState<boolean>(false);
+  const [uploadError, setUploadError] = useState('');
 
   const refreshAll = () => {
     setSubjects(DataService.getSubjects());
@@ -91,25 +92,32 @@ export const SubjectManager: React.FC = () => {
     return matchesSub && matchesSearch && matchesType;
   });
 
-  const handleSaveSubject = (e: React.FormEvent) => {
+  const handleSaveSubject = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newSubject.name) return;
+    if (!newSubject.name?.trim() || !newSubject.code?.trim() || !newSubject.studyingClass?.trim()) {
+      setUploadError('Enter the subject name, subject code, and class.');
+      return;
+    }
     const subToSave: Subject = {
       id: 'sub-' + Date.now(),
       name: newSubject.name,
-      code: newSubject.code || 'SUB-10',
-      studyingClass: newSubject.studyingClass || 'Class 10',
+      code: newSubject.code,
+      studyingClass: newSubject.studyingClass,
       description: newSubject.description || '',
       color: newSubject.color || 'from-indigo-600 to-blue-600',
-      chaptersCount: Number(newSubject.chaptersCount) || 1,
+      chaptersCount: Number(newSubject.chaptersCount) || 0,
     };
-    DataService.saveSubject(subToSave);
-    setIsAddSubjectOpen(false);
-    refreshAll();
-    setSelectedSubjectId(subToSave.id);
+    try {
+      await DataService.saveSubject(subToSave);
+      setIsAddSubjectOpen(false);
+      refreshAll();
+      setSelectedSubjectId(subToSave.id);
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : 'Subject could not be saved to Firebase.');
+    }
   };
 
-  const handleSaveChapter = (e: React.FormEvent) => {
+  const handleSaveChapter = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newChapter.title || !activeSubject) return;
     const chapToSave: Chapter = {
@@ -119,65 +127,71 @@ export const SubjectManager: React.FC = () => {
       title: newChapter.title,
       description: newChapter.description || '',
     };
-    DataService.saveChapter(chapToSave);
-    setIsAddChapterOpen(false);
-    refreshAll();
+    try {
+      await DataService.saveChapter(chapToSave);
+      setIsAddChapterOpen(false);
+      refreshAll();
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : 'Chapter could not be saved to Firebase.');
+    }
   };
 
   const handleUploadMaterial = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newMaterial.title || !activeSubject) return;
-
-    let finalUrl = newMaterial.fileUrl || '';
-    let finalFileName = newMaterial.fileName || `${newMaterial.title.replace(/\s+/g, '_')}.pdf`;
-    let finalFileSize = newMaterial.fileSize || '1.8 MB';
-
-    if (selectedUploadFile) {
-      setIsUploading(true);
-      setUploadProgress(10);
-      try {
-        const res = await CloudinaryService.uploadFile(
-          selectedUploadFile,
-          'devitution_materials',
-          (pct) => setUploadProgress(pct)
-        );
-        if (res.success && res.secureUrl) {
-          finalUrl = res.secureUrl;
-          finalFileName = res.originalFilename;
-          finalFileSize = (res.bytes / (1024 * 1024)).toFixed(2) + ' MB';
-        }
-      } catch (err) {
-        console.error('Cloudinary upload error, continuing with record', err);
-      } finally {
-        setIsUploading(false);
-      }
+    if (!selectedUploadFile) {
+      setUploadError('Choose a file to upload to Cloudinary before publishing.');
+      return;
     }
 
-    const matToSave: StudyMaterial = {
-      id: 'mat-' + Date.now(),
-      subjectId: activeSubject.id,
-      chapterId: subjectChapters[0]?.id || '',
-      title: newMaterial.title,
-      type: newMaterial.type as MaterialType,
-      fileName: finalFileName,
-      fileUrl: finalUrl || 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
-      fileSize: finalFileSize,
-      description: newMaterial.description || '',
-      uploadedBy: user?.name || 'Faculty Mentor',
-      uploadedAt: new Date().toISOString().split('T')[0],
-      isQuestionPaper: newMaterial.type === 'question_paper',
-    };
-    DataService.saveMaterial(matToSave);
-    setIsUploadMaterialOpen(false);
-    setSelectedUploadFile(null);
+    setUploadError('');
+    setIsUploading(true);
     setUploadProgress(0);
-    refreshAll();
+    try {
+      const res = await CloudinaryService.uploadFile(
+        selectedUploadFile,
+        'devitution_materials',
+        (pct) => setUploadProgress(pct)
+      );
+      if (!res.success || !res.secureUrl) {
+        throw new Error(res.error || 'Cloudinary did not return a document URL.');
+      }
+
+      const matToSave: StudyMaterial = {
+        id: 'mat-' + Date.now(),
+        subjectId: activeSubject.id,
+        chapterId: subjectChapters[0]?.id || '',
+        title: newMaterial.title,
+        type: newMaterial.type as MaterialType,
+        fileName: res.originalFilename,
+        fileUrl: res.secureUrl,
+        fileSize: (res.bytes / (1024 * 1024)).toFixed(2) + ' MB',
+        description: newMaterial.description || '',
+        uploadedBy: user?.name || '',
+        uploadedAt: new Date().toISOString().split('T')[0],
+        isQuestionPaper: newMaterial.type === 'question_paper',
+      };
+      await DataService.saveMaterial(matToSave);
+      setIsUploadMaterialOpen(false);
+      setSelectedUploadFile(null);
+      setUploadProgress(0);
+      setUploadError('');
+      refreshAll();
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Cloudinary document upload failed.');
+    } finally {
+      setIsUploading(false);
+    }
   };
 
-  const handleDeleteMaterial = (id: string) => {
+  const handleDeleteMaterial = async (id: string) => {
     if (window.confirm('Delete this study material?')) {
-      DataService.deleteMaterial(id);
-      refreshAll();
+      try {
+        await DataService.deleteMaterial(id);
+        refreshAll();
+      } catch (error) {
+        setUploadError(error instanceof Error ? error.message : 'Material could not be deleted from Firebase.');
+      }
     }
   };
 
@@ -619,6 +633,7 @@ export const SubjectManager: React.FC = () => {
                     onChange={(e) => {
                       const f = e.target.files?.[0];
                       if (f) {
+                        setUploadError('');
                         setSelectedUploadFile(f);
                         if (!newMaterial.title) setNewMaterial({ ...newMaterial, title: f.name.replace(/\.[^/.]+$/, '') });
                         setNewMaterial((prev) => ({ ...prev, fileName: f.name }));
@@ -633,6 +648,12 @@ export const SubjectManager: React.FC = () => {
                   )}
                 </div>
               </div>
+
+              {uploadError && (
+                <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">
+                  {uploadError}
+                </p>
+              )}
 
               {isUploading && (
                 <div className="space-y-1">

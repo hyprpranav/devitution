@@ -8,9 +8,6 @@ import {
   Send,
   Bot,
   User,
-  BookOpen,
-  HelpCircle,
-  Lightbulb,
 } from 'lucide-react';
 
 interface ChatMessage {
@@ -20,39 +17,28 @@ interface ChatMessage {
   timestamp: string;
 }
 
-const SAMPLE_QUESTIONS = [
-  'Explain Ohm\'s Law and factors affecting resistance',
-  'How does a concave mirror form an enlarged virtual image?',
-  'What are the key differences between exothermic and endothermic reactions?',
-  'ஒளியியல் விதிகளை எளிமையாக விளக்குங்கள் (Optics in Tamil)',
-];
-
 export const StudentAITutor: React.FC = () => {
   const { user } = useAuth();
   const { language } = useLanguage();
 
   const student = DataService.getStudents().find(
     (s) => s.studentId === user?.studentId || s.email === user?.email
-  ) || DataService.getStudents()[0];
+  );
 
   const [inputQuery, setInputQuery] = useState('');
   const [loading, setLoading] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 'msg-welcome',
-      sender: 'ai',
-      text:
-        language === 'ta'
-          ? `வணக்கம் ${student?.name || 'மாணவரே'}! நான் உங்கள் "Devitution AI" கற்றல் வழிகாட்டி. உங்கள் பாடங்களில் எந்த சந்தேகமாக இருந்தாலும் என்னிடம் கேட்கலாம்!`
-          : `Hello ${student?.name || 'Student'}! I am your personal "Devitution AI" Study Assistant. Ask me to explain any difficult concept, solve a numerical step-by-step, or summarize key exam formulae!`,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    },
-  ]);
+  const [error, setError] = useState('');
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
 
   const handleSend = async (queryText?: string) => {
     const q = queryText || inputQuery;
     if (!q.trim() || loading) return;
+    if (!student) {
+      setError('Your Firebase student profile could not be found. Contact staff before using the tutor.');
+      return;
+    }
 
+    setError('');
     const userMsg: ChatMessage = {
       id: 'msg-' + Date.now(),
       sender: 'user',
@@ -68,9 +54,8 @@ export const StudentAITutor: React.FC = () => {
       const response = await AIService.askStudyAssistant(
         q,
         {
-          name: student?.name || 'Student',
-          standardClass: student?.studyingClass || 'Class 10',
-          subject: 'Science and Mathematics',
+          name: student.name,
+          standardClass: student.studyingClass,
         },
         language
       );
@@ -84,7 +69,7 @@ export const StudentAITutor: React.FC = () => {
 
       setMessages((prev) => [...prev, aiMsg]);
     } catch (e) {
-      console.error(e);
+      setError(e instanceof Error ? e.message : 'The AI tutor could not answer this question.');
     } finally {
       setLoading(false);
     }
@@ -113,6 +98,11 @@ export const StudentAITutor: React.FC = () => {
       <div className="max-w-4xl mx-auto bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-sm flex flex-col h-[600px] overflow-hidden">
         {/* Chat History */}
         <div className="flex-1 p-6 overflow-y-auto space-y-4">
+          {!messages.length && !error && (
+            <p className="text-center text-xs text-slate-400 pt-10">
+              {student ? 'Ask your study question to begin.' : 'Your Firebase student profile is not available.'}
+            </p>
+          )}
           {messages.map((m) => (
             <div
               key={m.id}
@@ -161,21 +151,9 @@ export const StudentAITutor: React.FC = () => {
           )}
         </div>
 
-        {/* Suggestion Chips */}
-        <div className="px-6 py-2 bg-slate-50/50 dark:bg-slate-800/30 border-t border-slate-100 dark:border-slate-800 flex gap-2 overflow-x-auto scrollbar-none text-[11px]">
-          {SAMPLE_QUESTIONS.map((sq, i) => (
-            <button
-              key={i}
-              onClick={() => handleSend(sq)}
-              className="px-3 py-1 bg-white dark:bg-slate-800 hover:bg-indigo-50 border border-slate-200 dark:border-slate-700 rounded-full text-slate-600 dark:text-slate-300 whitespace-nowrap transition-colors"
-            >
-              {sq}
-            </button>
-          ))}
-        </div>
-
         {/* Input Bar */}
         <div className="p-4 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800">
+          {error && <div role="alert" className="mb-3 text-xs text-rose-600">{error}</div>}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -187,6 +165,7 @@ export const StudentAITutor: React.FC = () => {
               type="text"
               value={inputQuery}
               onChange={(e) => setInputQuery(e.target.value)}
+              disabled={!student || loading}
               placeholder={
                 language === 'ta'
                   ? 'உங்கள் பாடக் கேள்வியை தமிழில் அல்லது ஆங்கிலத்தில் கேட்கவும்...'
@@ -196,7 +175,7 @@ export const StudentAITutor: React.FC = () => {
             />
             <button
               type="submit"
-              disabled={loading || !inputQuery.trim()}
+              disabled={!student || loading || !inputQuery.trim()}
               className="p-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-2xl transition-colors shadow-sm"
             >
               <Send className="w-4 h-4" />

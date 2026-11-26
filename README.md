@@ -1,32 +1,41 @@
-# React + TypeScript + Vite
+# Devitution
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Devitution is a React, TypeScript, and Vite application. Firebase Authentication is used for sign-in, Firestore is the persistent database, and Cloudinary stores uploaded files. Browser state is used only for temporary UI state; it is not the source of truth for application records.
 
-Currently, two official plugins are available:
+## Local development
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+1. Install Node.js 20 or later and npm.
+2. Install dependencies with `npm install`.
+3. Configure the Firebase project and Cloudinary upload details below.
+4. Start the website with `npm run dev`. Vite prints the local URL in the terminal.
 
-## React Compiler
+## Firebase setup
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+1. In Firebase project `devitution-c111a`, enable Email/Password Authentication and create the Firestore database.
+2. Create and verify the permanent administrator account in Firebase Authentication. The app creates its root administrator profile after that verified account signs in; passwords are never saved in Firestore.
+3. Configure Firebase App Check with reCAPTCHA v3. Add its site key as `VITE_FIREBASE_APPCHECK_SITE_KEY` before starting/building the web app. Callable Functions enforce App Check.
+4. Deploy the Firestore rules and Cloud Functions from the project root:
 
-## Expanding the Oxlint configuration
+   ```sh
+   firebase deploy --only firestore:rules
+   cd functions
+   npm install
+   npm run build
+   cd ..
+   firebase deploy --only functions
+   ```
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
+   Select the correct Firebase project with the Firebase CLI before deployment. Cloud Functions deployment may require a billing-enabled Firebase plan.
+5. To use a different Firebase project, provide its web-app values through `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, and `VITE_FIREBASE_APP_ID`.
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
+The authenticated app loads the user's permitted Firestore collections. Create, update, and delete operations report errors instead of claiming success when Firebase rejects a write. Student/staff profile and account provisioning flows use Firebase Authentication and callable Functions.
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## Cloudinary uploads
+
+Create an unsigned upload preset in Cloudinary and configure `VITE_CLOUDINARY_CLOUD_NAME` and `VITE_CLOUDINARY_UPLOAD_PRESET`, or enter those values in Centre Settings. Restrict the preset to the expected file types, sizes, and upload folders. Never put a Cloudinary API secret in frontend environment variables. Uploads fail visibly if Cloudinary is missing or rejects a file; successful Cloudinary URLs and file metadata are recorded in Firestore.
+
+## Validation
+
+Run the frontend production build with `npm run build` and the Functions TypeScript build with `npm --prefix functions run build`. A successful local build does not verify the remote Firebase rules, Functions, App Check, Cloudinary account, or persisted records; validate those against the configured Firebase project before production use.
+
+Existing records that were saved only in a previous browser-local version are not automatically imported. They must be reviewed and migrated to Firestore before removing that old browser data.

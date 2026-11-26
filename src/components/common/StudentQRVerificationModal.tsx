@@ -39,19 +39,22 @@ export const StudentQRVerificationModal: React.FC<StudentQRVerificationModalProp
   // Check if current user is Staff / Admin authorized to mark attendance
   const isAuthorizedStaff = user && (role === 'admin' || role === 'teacher');
 
-  const handleMarkAttendance = (status: AttendanceStatus) => {
+  const handleMarkAttendance = async (status: AttendanceStatus) => {
     setIsSubmitting(true);
     const markedBy = user ? `${user.name} (${user.role === 'admin' ? 'Admin' : 'Teacher'})` : 'Faculty Mentor';
-    const res = DataService.markAttendanceViaQR(student.studentId, status, markedBy);
-
-    if (res.success) {
-      setMarkedStatus(status);
+    try {
+      const res = await DataService.markAttendanceViaQR(student.studentId, status, markedBy);
       setStatusMessage(res.message);
-      if (onAttendanceMarked) onAttendanceMarked();
-    } else {
-      setStatusMessage(res.message);
+      if (res.success) {
+        setMarkedStatus(status);
+        onAttendanceMarked?.();
+      }
+    } catch (error) {
+      setStatusMessage(error instanceof Error ? error.message : 'Attendance could not be saved to Firebase.');
+      setMarkedStatus(null);
+    } finally {
+      setIsSubmitting(false);
     }
-    setIsSubmitting(false);
   };
 
   return (

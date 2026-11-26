@@ -27,8 +27,8 @@ export const StudentExams: React.FC = () => {
     (s) => s.studentId === user?.studentId || s.email === user?.email
   );
 
-  const studentClass = student?.studyingClass || 'Class 10';
-  const studentBatch = student?.tuitionBatch || 'Morning Batch A';
+  const studentClass = student?.studyingClass;
+  const studentBatch = student?.tuitionBatch;
 
   const refreshAll = () => {
     setTests(DataService.getTests());
@@ -37,13 +37,14 @@ export const StudentExams: React.FC = () => {
 
   // Filter tests assigned to this student: by class, batch, or all
   const assignedTests = tests.filter((test) => {
+    if (!student) return false;
     if (!test.isPublished) return false;
     if (test.assignedType === 'all') return true;
     if (test.assignedType === 'class') {
-      return test.assignedTargets.includes(studentClass);
+      return !!studentClass && test.assignedTargets.includes(studentClass);
     }
     if (test.assignedType === 'batch') {
-      return test.assignedTargets.includes(studentBatch);
+      return !!studentBatch && test.assignedTargets.includes(studentBatch);
     }
     return false;
   });

@@ -1,168 +1,212 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { User, UserRole } from '../types';
-import { DataService } from '../services/dataService';
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import {
+  onAuthStateChanged,
+  sendEmailVerification,
+  signInWithEmailAndPassword,
+  signOut,
+  updatePassword as updateFirebasePassword,
+} from 'firebase/auth';
+import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import type { User, UserRole } from '../types';
+import { DataService, PERMANENT_ROOT_ADMIN } from '../services/dataService';
+import { auth, db } from '../services/firebase';
 
 interface AuthContextType {
   user: User | null;
   role: UserRole;
   isAuthenticated: boolean;
+  isReady: boolean;
   login: (email: string, password?: string) => Promise<{ success: boolean; message?: string }>;
-  registerAdmin: (email: string, password: string, name?: string) => Promise<User>;
-  switchRole: (role: UserRole) => void;
-  logout: () => void;
+  logout: () => Promise<void>;
   updatePassword: (newPassword: string) => Promise<boolean>;
   mustChangePassword: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(() => {
-    try {
-      const saved = localStorage.getItem('devitution_current_user');
-      if (saved) return JSON.parse(saved);
-      return null;
-    } catch (e) {
-      return null;
-    }
-  });
+const getFirebaseAuthErrorMessage = (error: unknown): string => {
+  const code =
+    error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+      ? error.code
+      : '';
 
-  useEffect(() => {
-    if (user) {
-      localStorage.setItem('devitution_current_user', JSON.stringify(user));
-    } else {
-      localStorage.removeItem('devitution_current_user');
-    }
-  }, [user]);
+  if (code === 'auth/operation-not-allowed') {
+    return 'Firebase Email/Password sign-in is disabled. Enable it in Firebase Authentication settings.';
+  }
+  if (code === 'auth/user-not-found') {
+    return 'No Firebase account exists for this email address.';
+  }
+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
+    return 'Firebase rejected these sign-in details. Check the email and password.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Firebase could not be reached. Check your internet connection and try again.';
+  }
+  if (code === 'permission-denied' || code === 'firestore/permission-denied') {
+    return 'Firebase denied access. Check the deployed Firestore rules and account permissions.';
+  }
 
-  const registerAdmin = async (email: string, password: string, name: string = 'Main Administrator'): Promise<User> => {
-    const admin = DataService.createSuperAdmin(email, password, name);
-    setUser(admin);
-    return admin;
+  return error instanceof Error ? error.message : 'Firebase authentication failed.';
+};
+
+const createUserProfile = (uid: string, data: Record<string, unknown>): User => {
+  if (data.role !== 'admin' && data.role !== 'teacher' && data.role !== 'student') {
+    throw new Error('The Firebase account is missing a valid user role.');
+  }
+  return {
+    id: uid,
+    name: typeof data.name === 'string' ? data.name : '',
+    email: typeof data.email === 'string' ? data.email : '',
+    username: typeof data.username === 'string' ? data.username : undefined,
+    role: data.role,
+    photoUrl: typeof data.photoUrl === 'string' ? data.photoUrl : undefined,
+    phone: typeof data.phone === 'string' ? data.phone : undefined,
+    isActive: data.isActive !== false,
+    isPermanent: data.isPermanent === true,
+    mustChangePassword: data.mustChangePassword === true,
+    profileId: typeof data.profileId === 'string' ? data.profileId : undefined,
+    studentId: typeof data.studentId === 'string' ? data.studentId : undefined,
+    teacherId: typeof data.teacherId === 'string' ? data.teacherId : undefined,
+    createdAt: typeof data.createdAt === 'string' ? data.createdAt : new Date().toISOString(),
   };
+};
 
-  const login = async (identifier: string, password?: string): Promise<{ success: boolean; message?: string }> => {
-    const cleanId = identifier.trim().toLowerCase();
-    const digitsOnly = identifier.replace(/\D/g, '');
-    const users = DataService.getUsers();
+export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [user, setUser] = useState<User | null>(null);
+  const [isReady, setIsReady] = useState(false);
 
-    // 1. Try finding in Users
-    let found = users.find(
-      (u) =>
-        u.email.toLowerCase() === cleanId ||
-        (u.username && u.username.toLowerCase() === cleanId) ||
-        (u.studentId && u.studentId.toLowerCase() === cleanId) ||
-        (digitsOnly.length >= 7 && u.phone && u.phone.replace(/\D/g, '') === digitsOnly)
-    );
+  useEffect(() => onAuthStateChanged(auth, async (firebaseUser) => {
+    if (!firebaseUser) {
+      DataService.clearMemory();
+      setUser(null);
+      setIsReady(true);
+      return;
+    }
 
-    // 2. If not found in users, check if a student record exists with ID (DT001), email, or parent/student phone
-    if (!found) {
-      const students = DataService.getStudents();
-      const studentMatch = students.find(
-        (s) =>
-          s.studentId.toLowerCase() === cleanId ||
-          s.email.toLowerCase() === cleanId ||
-          (digitsOnly.length >= 7 &&
-            (s.parentContact.replace(/\D/g, '') === digitsOnly ||
-              (s.studentContact && s.studentContact.replace(/\D/g, '') === digitsOnly)))
-      );
-
-      if (studentMatch) {
-        found = {
-          id: 'usr-' + studentMatch.studentId,
-          name: studentMatch.name,
-          email: studentMatch.email || `${studentMatch.studentId.toLowerCase()}@devitution.com`,
-          username: studentMatch.studentId.toLowerCase(),
-          role: 'student',
-          studentId: studentMatch.studentId,
-          phone: studentMatch.studentContact || studentMatch.parentContact,
-          isActive: studentMatch.isActive,
-          createdAt: studentMatch.admissionDate || '2026-11-22',
-        };
-        DataService.saveUser(found);
+    try {
+      const email = firebaseUser.email?.trim().toLowerCase() || '';
+      if (!firebaseUser.emailVerified) {
+        await sendEmailVerification(firebaseUser);
+        await signOut(auth);
+        setUser(null);
+        setIsReady(true);
+        return;
       }
-    }
 
-    if (!found) {
-      return {
-        success: false,
-        message: 'No account registered with this Student ID, phone number, or email. Please check your credentials.',
-      };
-    }
-
-    if (!found.isActive) {
-      return {
-        success: false,
-        message: 'This account has been deactivated. Please contact tuition administration.',
-      };
-    }
-
-    // 3. Password Verification
-    const providedPass = password?.trim() || '';
-    
-    // For root administrator account
-    if (
-      found.email.toLowerCase() === 'devitution7@gmail.com' ||
-      found.username?.toLowerCase() === 'devitution7'
-    ) {
-      if (providedPass !== 'devigopi@7') {
-        return { success: false, message: 'Invalid administrator password. Please check and try again.' };
+      const userRef = doc(db, 'users', firebaseUser.uid);
+      let profileSnapshot = await getDoc(userRef);
+      if (email === PERMANENT_ROOT_ADMIN.email.toLowerCase() && !profileSnapshot.exists()) {
+        await setDoc(userRef, {
+          ...PERMANENT_ROOT_ADMIN,
+          id: firebaseUser.uid,
+          email,
+          role: 'admin',
+          isActive: true,
+          isPermanent: true,
+          createdAt: new Date().toISOString(),
+        });
+        profileSnapshot = await getDoc(userRef);
       }
-    } else if (found.role === 'student') {
-      // Default student password is 'devi'
-      const storedPass =
-        DataService.getPassword(cleanId) ||
-        DataService.getPassword(found.studentId || '') ||
-        DataService.getPassword(found.email);
 
-      const isValidStudentPass =
-        providedPass === 'devi' ||
-        (storedPass && providedPass === storedPass) ||
-        (!storedPass && providedPass === 'devi');
+      if (!profileSnapshot.exists()) {
+        await signOut(auth);
+        setUser(null);
+        setIsReady(true);
+        return;
+      }
 
-      if (!isValidStudentPass) {
+      const profile = createUserProfile(firebaseUser.uid, profileSnapshot.data());
+      if (profile.isActive === false) {
+        await signOut(auth);
+        setUser(null);
+        setIsReady(true);
+        return;
+      }
+
+      await DataService.initializeFromFirebase(profile.role, firebaseUser.uid, profile.studentId);
+      setUser(profile);
+      setIsReady(true);
+    } catch (error) {
+      console.error('Unable to restore the Firebase session.', error);
+      DataService.clearMemory();
+      setUser(null);
+      await signOut(auth);
+      setIsReady(true);
+    }
+  }), []);
+
+  const login = async (identifier: string, password = ''): Promise<{ success: boolean; message?: string }> => {
+    const email = identifier.trim().toLowerCase();
+    if (!email.includes('@')) {
+      return { success: false, message: 'Sign in using the email address linked to your Firebase account.' };
+    }
+    if (!password) return { success: false, message: 'Enter your password.' };
+
+    try {
+      const credential = await signInWithEmailAndPassword(auth, email, password);
+      if (!credential.user.emailVerified) {
+        await sendEmailVerification(credential.user);
+        await signOut(auth);
         return {
           success: false,
-          message: 'Invalid password. (Default student password is "devi"). Please check and try again.',
+          message: 'A Firebase verification link was sent to your email. Verify it before signing in again.',
         };
       }
-    } else {
-      // Teacher or other staff
-      const storedPass = DataService.getPassword(cleanId) || DataService.getPassword(found.email);
-      if (storedPass && providedPass && storedPass !== providedPass) {
-        return { success: false, message: 'Invalid password. Please check and try again.' };
+
+      const userRef = doc(db, 'users', credential.user.uid);
+      let profileSnapshot = await getDoc(userRef);
+      if (email === PERMANENT_ROOT_ADMIN.email.toLowerCase() && !profileSnapshot.exists()) {
+        await setDoc(userRef, {
+          ...PERMANENT_ROOT_ADMIN,
+          id: credential.user.uid,
+          email,
+          role: 'admin',
+          isActive: true,
+          isPermanent: true,
+          createdAt: new Date().toISOString(),
+        });
+        profileSnapshot = await getDoc(userRef);
       }
-    }
+      if (!profileSnapshot.exists()) {
+        await signOut(auth);
+        return {
+          success: false,
+          message: 'This account has not been approved or linked to an application profile yet.',
+        };
+      }
 
-    setUser(found);
-    DataService.logActivity(found.role, 'User Sign In', `${found.name} (${found.email || found.studentId})`);
-    return { success: true };
+      const profile = createUserProfile(credential.user.uid, profileSnapshot.data());
+      if (!profile.isActive) {
+        await signOut(auth);
+        return { success: false, message: 'This account has been deactivated. Contact the tuition administration.' };
+      }
+
+      await DataService.initializeFromFirebase(profile.role, credential.user.uid, profile.studentId);
+      setUser(profile);
+      await DataService.logActivity(profile.role, 'User Sign In', `${profile.name} (${profile.email})`);
+      return { success: true };
+    } catch (error) {
+      return { success: false, message: getFirebaseAuthErrorMessage(error) };
+    }
   };
 
-  const switchRole = (newRole: UserRole) => {
-    const users = DataService.getUsers();
-    const target = users.find((u) => u.role === newRole);
-    if (target) {
-      setUser(target);
-      DataService.logActivity(newRole, 'Role Switch', `Switched to ${newRole} (${target.name})`);
-    } else {
-      alert(`No registered ${newRole} account found yet. Please create one in Admin Management.`);
-    }
-  };
-
-  const logout = () => {
+  const logout = async (): Promise<void> => {
     if (user) {
-      DataService.logActivity(user.role, 'User Sign Out', user.email);
+      await DataService.logActivity(user.role, 'User Sign Out', user.email);
     }
+    await signOut(auth);
+    DataService.clearMemory();
     setUser(null);
   };
 
   const updatePassword = async (newPassword: string): Promise<boolean> => {
-    if (!user) return false;
-    DataService.setPassword(user.email, newPassword);
-    const updated = { ...user, mustChangePassword: false };
-    setUser(updated);
-    DataService.saveUser(updated);
+    const firebaseUser = auth.currentUser;
+    if (!user || !firebaseUser) {
+      throw new Error('Sign in with Firebase before changing this account password.');
+    }
+    await updateFirebasePassword(firebaseUser, newPassword);
+    await updateDoc(doc(db, 'users', firebaseUser.uid), { mustChangePassword: false });
+    setUser({ ...user, mustChangePassword: false });
     return true;
   };
 
@@ -172,9 +216,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         role: user?.role || 'admin',
         isAuthenticated: !!user,
+        isReady,
         login,
-        registerAdmin,
-        switchRole,
         logout,
         updatePassword,
         mustChangePassword: !!user?.mustChangePassword,

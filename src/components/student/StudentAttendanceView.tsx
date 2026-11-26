@@ -18,18 +18,18 @@ export const StudentAttendanceView: React.FC = () => {
 
   const student = DataService.getStudents().find(
     (s) => s.studentId === user?.studentId || s.email === user?.email
-  ) || DataService.getStudents()[0];
+  );
 
   const allAttendance = DataService.getAttendance();
-  const studentAttendance = allAttendance.filter(
-    (a) => a.studentId === student?.studentId || a.studentName === student?.name
-  );
+  const studentAttendance = student
+    ? allAttendance.filter((a) => a.studentId === student.studentId)
+    : [];
 
   const totalClasses = studentAttendance.length;
   const presentCount = studentAttendance.filter((a) => a.status === 'present').length;
   const lateCount = studentAttendance.filter((a) => a.status === 'late').length;
   const absentCount = studentAttendance.filter((a) => a.status === 'absent').length;
-  const attendanceRate = totalClasses > 0 ? Math.round(((presentCount + lateCount * 0.5) / totalClasses) * 100) : 95;
+  const attendanceRate = totalClasses > 0 ? Math.round(((presentCount + lateCount * 0.5) / totalClasses) * 100) : 0;
 
   return (
     <div className="space-y-6">

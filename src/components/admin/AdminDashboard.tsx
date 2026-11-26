@@ -47,24 +47,49 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const [requests, setRequests] = useState<RegistrationRequest[]>(() => DataService.getRegistrationRequests());
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [approvalError, setApprovalError] = useState<string | null>(null);
+  const [approvingRequestId, setApprovingRequestId] = useState<string | null>(null);
 
   const pendingRequests = requests.filter((r) => r.status === 'pending');
 
-  const handleApproveRequest = (id: string) => {
-    const res = DataService.approveRegistrationRequest(id);
-    if (res.success) {
-      setActionNotice(res.message);
-      setRequests(DataService.getRegistrationRequests());
-      setTimeout(() => setActionNotice(null), 5000);
+  const handleApproveRequest = async (id: string) => {
+    setApprovingRequestId(id);
+    setApprovalError(null);
+    try {
+      const res = await DataService.approveRegistrationRequest(id);
+      if (res.success) {
+        setActionNotice(res.message);
+        setRequests(DataService.getRegistrationRequests());
+        setTimeout(() => setActionNotice(null), 5000);
+      } else {
+        setApprovalError(res.message);
+      }
+    } catch (error) {
+      setApprovalError(
+        `Student admission was not approved because its Firebase save failed: ${
+          error instanceof Error ? error.message : 'Unknown Firebase error.'
+        }`
+      );
+    } finally {
+      setApprovingRequestId(null);
     }
   };
 
-  const handleRejectRequest = (id: string) => {
+  const handleRejectRequest = async (id: string) => {
     if (window.confirm('Reject this admission/staff registration request?')) {
-      DataService.rejectRegistrationRequest(id);
-      setRequests(DataService.getRegistrationRequests());
-      setActionNotice('Registration request has been rejected.');
-      setTimeout(() => setActionNotice(null), 4000);
+      setApprovalError(null);
+      try {
+        await DataService.rejectRegistrationRequest(id);
+        setRequests(DataService.getRegistrationRequests());
+        setActionNotice('Registration request has been rejected.');
+        setTimeout(() => setActionNotice(null), 4000);
+      } catch (error) {
+        setApprovalError(
+          `The request was not rejected because Firebase returned an error: ${
+            error instanceof Error ? error.message : 'Unknown Firebase error.'
+          }`
+        );
+      }
     }
   };
 
@@ -150,8 +175,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const presentCount = todayAttendance.filter((a) => a.status === 'present').length;
   const lateCount = todayAttendance.filter((a) => a.status === 'late').length;
   const absentCount = todayAttendance.filter((a) => a.status === 'absent').length;
-  const totalMarked = todayAttendance.length || students.length;
-  const attendanceRate = totalMarked > 0 ? Math.round(((presentCount + lateCount * 0.5) / totalMarked) * 100) : 92;
+  const totalMarked = todayAttendance.length;
+  const attendanceRate = totalMarked > 0 ? Math.round(((presentCount + lateCount * 0.5) / totalMarked) * 100) : 0;
 
   const pendingEvaluations = submissions.filter((s) => s.status === 'pending_evaluation').length;
 
@@ -285,6 +310,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       </div>
 
       {/* Notice Toast */}
+      {approvalError && (
+        <div role="alert" className="p-3.5 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-2xl text-xs font-semibold text-rose-700 dark:text-rose-300">
+          {approvalError}
+        </div>
+      )}
       {actionNotice && (
         <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 rounded-2xl flex items-center justify-between text-xs font-semibold text-emerald-800 dark:text-emerald-300 animate-fade-in shadow-xs">
           <div className="flex items-center gap-2">
@@ -396,10 +426,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                   <button
                     onClick={() => handleApproveRequest(req.id)}
+                    disabled={approvingRequestId === req.id}
                     className="flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-xs transition-colors"
                   >
                     <Check className="w-3.5 h-3.5" />
-                    <span>Approve &amp; Enrol</span>
+                    <span>{approvingRequestId === req.id ? 'Saving...' : 'Approve & Enrol'}</span>
                   </button>
                 </div>
               </div>

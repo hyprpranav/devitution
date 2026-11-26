@@ -21,6 +21,7 @@ export const AssignmentManager: React.FC = () => {
   const { t, language } = useLanguage();
   const { user } = useAuth();
   const subjects = DataService.getSubjects();
+  const classes = [...new Set(subjects.map((subject) => subject.studyingClass))];
 
   const [assignments, setAssignments] = useState<Assignment[]>(() => DataService.getAssignments());
   const [submissions, setSubmissions] = useState<AssignmentSubmission[]>(() => DataService.getAssignmentSubmissions());
@@ -31,18 +32,22 @@ export const AssignmentManager: React.FC = () => {
   // Form State
   const [title, setTitle] = useState('');
   const [subjectId, setSubjectId] = useState(subjects[0]?.id || '');
-  const [studyingClass, setStudyingClass] = useState('Class 10');
-  const [batch, setBatch] = useState('Morning Batch A (6:00 AM - 7:30 AM)');
-  const [deadline, setDeadline] = useState('2026-11-28 18:00');
+  const [studyingClass, setStudyingClass] = useState('');
+  const [deadline, setDeadline] = useState(() => {
+    const date = new Date();
+    date.setDate(date.getDate() + 7);
+    return `${date.toISOString().slice(0, 10)} 18:00`;
+  });
   const [description, setDescription] = useState('');
-  const [instructions, setInstructions] = useState('Upload clear handwritten work or type answer below.');
+  const [instructions, setInstructions] = useState('');
   const [totalMarks, setTotalMarks] = useState(10);
   const [isDaily, setIsDaily] = useState(false);
 
   // Grade Modal State
   const [gradingSub, setGradingSub] = useState<AssignmentSubmission | null>(null);
-  const [gradeScore, setGradeScore] = useState<number>(10);
-  const [gradeFeedback, setGradeFeedback] = useState<string>('Well completed.');
+  const [gradeScore, setGradeScore] = useState<number>(0);
+  const [gradeFeedback, setGradeFeedback] = useState<string>('');
+  const [error, setError] = useState('');
 
   const refreshAll = () => {
     setAssignments(DataService.getAssignments());
@@ -51,56 +56,78 @@ export const AssignmentManager: React.FC = () => {
 
   const selectedSubject = subjects.find((s) => s.id === subjectId) || subjects[0];
 
-  const handleSaveAssignment = (e: React.FormEvent) => {
+  const handleSaveAssignment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title) return;
+    if (!title.trim() || !selectedSubject || !user || !studyingClass.trim() ||
+      !Number.isFinite(totalMarks) || totalMarks < 1) {
+      setError('Enter a title, choose a Firebase subject and class, enter positive total marks, and sign in as staff.');
+      return;
+    }
 
     const newAsg: Assignment = {
       id: 'asg-' + Date.now(),
       title,
       subjectId,
-      subjectName: selectedSubject?.name || 'Science',
+      subjectName: selectedSubject.name,
       studyingClass,
-      batch,
+      batch: '',
       deadline,
       description,
       instructions,
-      totalMarks: Number(totalMarks) || 10,
+      totalMarks: Number(totalMarks),
       assignedType: 'class',
       assignedTargets: [studyingClass],
       isDailyAssessment: isDaily,
-      createdBy: user?.name || 'Faculty',
+      createdBy: user.name,
       createdAt: new Date().toISOString().split('T')[0],
     };
 
-    DataService.saveAssignment(newAsg);
-    setIsAddOpen(false);
-    refreshAll();
-  };
-
-  const handleDeleteAssignment = (id: string) => {
-    if (window.confirm('Delete this task?')) {
-      DataService.deleteAssignment(id);
+    try {
+      await DataService.saveAssignment(newAsg);
+      setIsAddOpen(false);
       refreshAll();
+      setError('');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Assignment could not be saved to Firebase.');
     }
   };
 
-  const handleSaveGrade = (e: React.FormEvent) => {
+  const handleDeleteAssignment = async (id: string) => {
+    if (window.confirm('Delete this task?')) {
+      try {
+        await DataService.deleteAssignment(id);
+        refreshAll();
+        setError('');
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : 'Assignment could not be deleted from Firebase.');
+      }
+    }
+  };
+
+  const handleSaveGrade = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!gradingSub) return;
+    if (!gradingSub || gradeScore < 0 || gradeScore > gradingSub.totalMarks) {
+      setError('Enter a grade between 0 and the assignment total marks.');
+      return;
+    }
 
     const updated: AssignmentSubmission = {
       ...gradingSub,
       score: Number(gradeScore),
       feedback: gradeFeedback,
       status: 'graded',
-      gradedBy: user?.name || 'Faculty Mentor',
+      gradedBy: user?.name || '',
       gradedAt: new Date().toLocaleString(),
     };
 
-    DataService.saveAssignmentSubmission(updated);
-    setGradingSub(null);
-    refreshAll();
+    try {
+      await DataService.saveAssignmentSubmission(updated);
+      setGradingSub(null);
+      refreshAll();
+      setError('');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Grade could not be saved to Firebase.');
+    }
   };
 
   const regularAssignments = assignments.filter((a) => !a.isDailyAssessment);
@@ -108,6 +135,7 @@ export const AssignmentManager: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      {error && <div role="alert" className="p-3 rounded-xl bg-rose-50 text-rose-700 text-xs">{error}</div>}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -337,9 +365,8 @@ export const AssignmentManager: React.FC = () => {
                     onChange={(e) => setStudyingClass(e.target.value)}
                     className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 rounded-xl"
                   >
-                    <option value="Class 10">Class 10</option>
-                    <option value="Class 11">Class 11</option>
-                    <option value="Class 12">Class 12</option>
+                    <option value="">Select a class</option>
+                    {classes.map((className) => <option key={className} value={className}>{className}</option>)}
                   </select>
                 </div>
                 <div>
@@ -361,6 +388,17 @@ export const AssignmentManager: React.FC = () => {
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Specific questions to complete..."
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 rounded-xl"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold mb-1">Student Instructions</label>
+                <textarea
+                  rows={2}
+                  value={instructions}
+                  onChange={(e) => setInstructions(e.target.value)}
+                  placeholder="Add any instructions for this task."
                   className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 rounded-xl"
                 />
               </div>

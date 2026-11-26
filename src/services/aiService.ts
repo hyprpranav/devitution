@@ -11,17 +11,13 @@ export interface ExtractedQuestionResult {
   explanation?: string;
 }
 
+let activeApiKey = (import.meta as any).env?.VITE_GEMINI_API_KEY || '';
+
 export const AIService = {
-  getApiKey: (): string => {
-    return (
-      localStorage.getItem('devitution_gemini_api_key') ||
-      (import.meta as any).env?.VITE_GEMINI_API_KEY ||
-      ''
-    );
-  },
+  getApiKey: (): string => activeApiKey,
 
   setApiKey: (key: string) => {
-    localStorage.setItem('devitution_gemini_api_key', key);
+    activeApiKey = key;
   },
 
   // 1. AI Question Paper Scanner / OCR Parser
@@ -32,7 +28,6 @@ export const AIService = {
     const apiKey = AIService.getApiKey();
 
     if (apiKey) {
-      try {
         const prompt = `You are an expert academic OCR and question paper extraction AI for Indian CBSE and State Board examinations.
 Analyze the following raw scanned text or OCR transcript from an uploaded question paper for subject "${subjectName}".
 Extract all individual questions, identifying:
@@ -75,20 +70,65 @@ ${rawText}
           }
         );
 
-        if (response.ok) {
-          const data = await response.json();
-          const content = data.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (content) {
-            return JSON.parse(content);
-          }
-        }
-      } catch (err) {
-        console.warn('Gemini API call failed, falling back to smart heuristic parser', err);
-      }
+        if (!response.ok) throw new Error(`Gemini question extraction failed (${response.status}).`);
+        const data = await response.json();
+        const content = data.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!content) throw new Error('Gemini returned no extracted question data.');
+        return JSON.parse(content);
     }
 
-    // High quality client-side fallback / heuristic parser:
     return AIService.parseTextHeuristically(rawText, subjectName);
+  },
+
+  extractQuestionsFromFile: async (
+    file: File,
+    subjectName: string
+  ): Promise<ExtractedQuestionResult[]> => {
+    const apiKey = AIService.getApiKey();
+    if (!apiKey) throw new Error('Configure a Gemini API key to scan PDF and image question papers.');
+    if (!file.type.startsWith('image/') && file.type !== 'application/pdf') {
+      throw new Error('Only PDF and image question papers can be scanned.');
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      throw new Error('Question-paper scans must be 20 MB or smaller.');
+    }
+
+    const encoded = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = reader.result;
+        if (typeof result !== 'string') {
+          reject(new Error('Could not read the selected question-paper file.'));
+          return;
+        }
+        resolve(result.slice(result.indexOf(',') + 1));
+      };
+      reader.onerror = () => reject(new Error('Could not read the selected question-paper file.'));
+      reader.readAsDataURL(file);
+    });
+
+    const prompt = `Extract all questions from this question paper for subject "${subjectName}". Return only a JSON array with questionNumber, questionText, type, options, marks, section, suggestedAnswer, and explanation.`;
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{
+            parts: [
+              { text: prompt },
+              { inline_data: { mime_type: file.type, data: encoded } },
+            ],
+          }],
+          generationConfig: { responseMimeType: 'application/json' },
+        }),
+      }
+    );
+    if (!response.ok) throw new Error(`Gemini question-paper scan failed (${response.status}).`);
+    const data = await response.json();
+    const content = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!content) throw new Error('Gemini returned no extracted question data.');
+    return JSON.parse(content);
   },
 
   // Heuristic parser for question paper text
@@ -154,11 +194,6 @@ ${rawText}
       results.push(AIService.finalizeParsedQuestion(currentQ, currentOptions, currentSection));
     }
 
-    // If text was too short or irregular, generate sensible structured questions based on subject
-    if (results.length === 0) {
-      return AIService.generateSampleExtractedQuestions(subjectName);
-    }
-
     return results;
   },
 
@@ -180,7 +215,7 @@ ${rawText}
 
     return {
       questionNumber: q.questionNumber || 1,
-      questionText: q.questionText || 'Question text',
+      questionText: q.questionText || '',
       type,
       options: options.length > 0 ? options : undefined,
       marks: q.marks || (type === 'mcq' ? 1 : type === 'short' ? 2 : 5),
@@ -199,8 +234,8 @@ ${rawText}
   ): Promise<Question[]> => {
     const apiKey = AIService.getApiKey();
 
-    if (apiKey) {
-      try {
+    if (!apiKey) throw new Error('Configure a Gemini API key to generate questions.');
+    {
         const prompt = `Generate ${count} high quality ${difficulty} questions for subject "${subject}" based on topic/notes: "${topicOrNotes}".
 Include a mix of MCQs and short answer questions suitable for Class 10/12 exams.
 Return JSON array with structure:
@@ -232,63 +267,12 @@ Return JSON array with structure:
           }
         );
 
-        if (response.ok) {
-          const data = await response.json();
-          const content = data.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (content) {
-            return JSON.parse(content);
-          }
-        }
-      } catch (err) {
-        console.warn('Gemini generate failed, fallback to smart library generator', err);
-      }
+        if (!response.ok) throw new Error(`Gemini question generation failed (${response.status}).`);
+        const data = await response.json();
+        const content = data.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!content) throw new Error('Gemini returned no generated questions.');
+        return JSON.parse(content);
     }
-
-    // Default template generator
-    return [
-      {
-        id: 'gen-' + Date.now() + '-1',
-        subjectId: subject,
-        questionNumber: 1,
-        questionText: `Based on "${topicOrNotes.slice(0, 50)}...", which of the following statements is scientifically correct?`,
-        type: 'mcq',
-        options: [
-          'A. Statement directly obeys the fundamental governing law',
-          'B. Statement violates conservation of energy',
-          'C. Applies only under zero Kelvin temperature',
-          'D. None of the above',
-        ],
-        correctAnswer: 'A. Statement directly obeys the fundamental governing law',
-        marks: 1,
-        section: 'Section A - Objective',
-        difficulty,
-        explanation: 'Follows directly from the core theoretical principles.',
-      },
-      {
-        id: 'gen-' + Date.now() + '-2',
-        subjectId: subject,
-        questionNumber: 2,
-        questionText: `Define the primary mechanism involved in ${topicOrNotes.slice(0, 40)} and give one practical real-world application.`,
-        type: 'short',
-        marks: 2,
-        section: 'Section B - Short Answer',
-        difficulty,
-        explanation: 'Requires concise definition and direct technological application.',
-      },
-      {
-        id: 'gen-' + Date.now() + '-3',
-        subjectId: subject,
-        questionNumber: 3,
-        questionText: `In the context of ${topicOrNotes.slice(0, 40)}, what happens when the primary variable is doubled?`,
-        type: 'mcq',
-        options: ['A. It doubles', 'B. It quadruples (4x)', 'C. It halves (1/2)', 'D. Remains unchanged'],
-        correctAnswer: 'B. It quadruples (4x)',
-        marks: 1,
-        section: 'Section A - Objective',
-        difficulty,
-        explanation: 'Due to quadratic relationship with the variable.',
-      },
-    ];
   },
 
   // 3. AI Study Assistant Chatbot
@@ -299,8 +283,8 @@ Return JSON array with structure:
   ): Promise<string> => {
     const apiKey = AIService.getApiKey();
 
-    if (apiKey) {
-      try {
+    if (!apiKey) throw new Error('Configure a Gemini API key to use the AI tutor.');
+    {
         const langInstruction =
           language === 'ta'
             ? 'Respond in clear, friendly Tamil (தமிழ்) with English technical terms in parentheses.'
@@ -325,47 +309,12 @@ ${query}
           }
         );
 
-        if (response.ok) {
-          const data = await response.json();
-          return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        }
-      } catch (err) {
-        console.warn('AI assistant failed, using intelligent built-in tutor engine', err);
-      }
+        if (!response.ok) throw new Error(`Gemini tutor request failed (${response.status}).`);
+        const data = await response.json();
+        const answer = data.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (typeof answer !== 'string' || !answer.trim()) throw new Error('Gemini returned an empty answer.');
+        return answer;
     }
-
-    // Built-in intelligent educational tutor fallback
-    if (language === 'ta') {
-      return `வணக்கம் ${studentContext.name}! நீங்கள் கேட்ட "${query}" பற்றிய விளக்கம்:
-
-📌 **முக்கிய கருத்து (Key Concept):**
-இந்த தலைப்பு உங்கள் ${studentContext.standardClass} பாடத்திட்டத்தில் மிக முக்கியமான ஒன்றாகும். அடிப்படை விதிகளின்படி, அமைப்பின் சமநிலையை புரிந்து கொள்வதே இதன் முக்கிய நோக்கம்.
-
-💡 **எளிய உதாரணம் (Real-world Example):**
-தினசரி வாழ்க்கையில் நாம் காணும் மின்சுற்றுகள் அல்லது ஒளியியல் நிகழ்வுகள் போலவே, இதிலும் உள்ளீடும் வெளியீடும் நேரடி விகிதத்தில் இயங்குகின்றன.
-
-🎯 **தேர்வு குறிப்பு (Exam Tip):**
-- முக்கிய சூத்திரங்களை (Formulae) வரைபடத்துடன் எழுதுங்கள்.
-- SI அலகுகளை (SI Units) குறிப்பிட மறக்காதீர்கள்.
-
-உங்களுக்கு வேறு ஏதேனும் சந்தேகம் இருந்தால் தாராளமாக கேளுங்கள்!`;
-    }
-
-    return `Hello ${studentContext.name}! Here is a clear breakdown for "${query}":
-
-📚 **Core Concept:**
-In your ${studentContext.standardClass} curriculum, this concept establishes how variables interact under standard boundary conditions.
-
-🔍 **Step-by-Step Breakdown:**
-1. **Identify the Given Terms:** Define the primary constants and dependent parameters.
-2. **Apply the Governing Principle:** Relate the variables using the standard equation.
-3. **Analyze the Proportionality:** Note how changing one parameter directly or inversely influences the other.
-
-💡 **Practical Example:**
-Think of water flowing through a garden pipe: narrowing the nozzle (increasing resistance) increases pressure while restricting flow rate, perfectly mirroring Ohm's Law and fluid dynamics.
-
-⭐ **Exam Master Tip:**
-Always state the assumptions clearly, draw neat ray/circuit diagrams with arrows, and double-check final unit notations! Let me know if you want a sample numerical problem to practice!`;
   },
 
   // 4. AI Answer Evaluation Assistant for Teachers
@@ -377,8 +326,8 @@ Always state the assumptions clearly, draw neat ray/circuit diagrams with arrows
   ): Promise<{ suggestedScore: number; feedback: string; keyPointsCovered: string[]; missingPoints: string[] }> => {
     const apiKey = AIService.getApiKey();
 
-    if (apiKey) {
-      try {
+    if (!apiKey) throw new Error('Configure a Gemini API key to evaluate answers.');
+    {
         const prompt = `You are an expert exam evaluator. Grade this student answer:
 Question: ${question}
 Max Marks: ${maxMarks}
@@ -405,86 +354,11 @@ Provide a JSON evaluation:
           }
         );
 
-        if (response.ok) {
-          const data = await response.json();
-          const content = data.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (content) return JSON.parse(content);
-        }
-      } catch (err) {
-        console.warn('AI evaluation error, using fallback analyzer', err);
-      }
+        if (!response.ok) throw new Error(`Gemini answer evaluation failed (${response.status}).`);
+        const data = await response.json();
+        const content = data.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!content) throw new Error('Gemini returned no evaluation data.');
+        return JSON.parse(content);
     }
-
-    // Heuristic answer grader
-    const wordCount = studentAnswer.trim().split(/\s+/).length;
-    let score = maxMarks;
-    const keyPointsCovered: string[] = [];
-    const missingPoints: string[] = [];
-
-    if (wordCount < 10) {
-      score = Math.round(maxMarks * 0.3);
-      missingPoints.push('Elaborate explanation with examples');
-      missingPoints.push('Mathematical or technical statement');
-    } else if (wordCount < 30) {
-      score = Math.round(maxMarks * 0.7);
-      keyPointsCovered.push('Basic definition stated');
-      missingPoints.push('Detailed application or units omitted');
-    } else {
-      score = Math.max(Math.round(maxMarks * 0.9), 1);
-      keyPointsCovered.push('Clear scientific definition');
-      keyPointsCovered.push('Relevant formulation and variables defined');
-    }
-
-    return {
-      suggestedScore: score,
-      feedback:
-        score >= maxMarks * 0.8
-          ? 'Comprehensive and well-structured answer with accurate scientific terminology.'
-          : 'Good effort, but needs more specific formulas and boundary conditions.',
-      keyPointsCovered,
-      missingPoints,
-    };
-  },
-
-  // Sample questions if OCR upload is empty or sample is chosen
-  generateSampleExtractedQuestions: (subjectName: string): ExtractedQuestionResult[] => {
-    return [
-      {
-        questionNumber: 1,
-        questionText: 'Which physical quantity has the SI unit Henry (H)?',
-        type: 'mcq',
-        options: ['A. Magnetic flux', 'B. Self-inductance', 'C. Capacitance', 'D. Magnetic field strength'],
-        marks: 1,
-        section: 'Section A - 1 Mark Questions',
-        suggestedAnswer: 'B. Self-inductance',
-        explanation: 'Inductance is measured in Henries (Volt-second per Ampere).',
-      },
-      {
-        questionNumber: 2,
-        questionText: 'Define the term "Electric Dipole Moment" and state its direction.',
-        type: 'short',
-        marks: 2,
-        section: 'Section B - Short Answer',
-        explanation: 'Product of magnitude of either charge and distance between them (p = q * 2a). Directed from -q to +q.',
-      },
-      {
-        questionNumber: 3,
-        questionText: 'Derive an expression for the capacitance of a parallel plate capacitor with dielectric medium.',
-        type: 'descriptive',
-        marks: 5,
-        section: 'Section C - Long Answer',
-        explanation: 'Use Gauss law to find electric field E = sigma / (K*epsilon_0) and integrate for potential V = E*d.',
-      },
-      {
-        questionNumber: 4,
-        questionText: 'Total internal reflection occurs only when light travels from an optically denser to a rarer medium.',
-        type: 'true_false',
-        options: ['True', 'False'],
-        marks: 1,
-        section: 'Section A - 1 Mark Questions',
-        suggestedAnswer: 'True',
-        explanation: 'Angle of incidence must exceed critical angle and ray must travel towards rarer medium.',
-      },
-    ];
   },
 };

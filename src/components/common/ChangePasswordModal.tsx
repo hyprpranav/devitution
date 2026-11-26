@@ -49,7 +49,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
         onClose();
       }, 1200);
     } catch (err) {
-      setError('Failed to update password. Please try again.');
+      setError(err instanceof Error ? err.message : 'Failed to update password. Please try again.');
     } finally {
       setLoading(false);
     }

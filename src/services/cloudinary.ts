@@ -6,25 +6,22 @@ export interface CloudinaryConfig {
   apiKey?: string;
 }
 
-const STORAGE_KEY = 'devitution_cloudinary_config';
+const environmentConfig: CloudinaryConfig = {
+  cloudName: (import.meta as any).env?.VITE_CLOUDINARY_CLOUD_NAME || '',
+  uploadPreset: (import.meta as any).env?.VITE_CLOUDINARY_UPLOAD_PRESET || '',
+  apiKey: (import.meta as any).env?.VITE_CLOUDINARY_API_KEY || '',
+};
+let activeConfig: CloudinaryConfig = { ...environmentConfig };
 
 export const CloudinaryService = {
-  getConfig: (): CloudinaryConfig => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return JSON.parse(saved);
-    } catch (e) {
-      console.error('Error reading cloudinary config', e);
-    }
-    return {
-      cloudName: (import.meta as any).env?.VITE_CLOUDINARY_CLOUD_NAME || 'jykxlt2m',
-      uploadPreset: (import.meta as any).env?.VITE_CLOUDINARY_UPLOAD_PRESET || 'devitution_uploads',
-      apiKey: (import.meta as any).env?.VITE_CLOUDINARY_API_KEY || '',
-    };
-  },
+  getConfig: (): CloudinaryConfig => ({ ...activeConfig }),
 
   saveConfig: (config: CloudinaryConfig) => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+    activeConfig = { ...config };
+  },
+
+  resetConfig: () => {
+    activeConfig = { ...environmentConfig };
   },
 
   isConfigured: (): boolean => {
@@ -53,17 +50,7 @@ export const CloudinaryService = {
     const config = CloudinaryService.getConfig();
 
     if (!config.cloudName || !config.uploadPreset) {
-      console.warn('Cloudinary is not configured. Falling back to object URL.');
-      const localUrl = URL.createObjectURL(file);
-      return {
-        success: true,
-        url: localUrl,
-        secureUrl: localUrl,
-        publicId: 'local_' + Date.now(),
-        format: file.name.split('.').pop() || 'bin',
-        bytes: file.size,
-        originalFilename: file.name,
-      };
+      throw new Error('Cloudinary is not configured. Add a cloud name and unsigned upload preset in Centre Settings.');
     }
 
     try {
@@ -129,18 +116,9 @@ export const CloudinaryService = {
       });
 
       return await uploadPromise;
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Cloudinary upload failure:', err);
-      return {
-        success: false,
-        url: '',
-        secureUrl: '',
-        publicId: '',
-        format: '',
-        bytes: 0,
-        originalFilename: file.name,
-        error: err?.message || 'Failed to upload to Cloudinary',
-      };
+      throw err instanceof Error ? err : new Error('Failed to upload the file to Cloudinary.');
     }
   },
 };
