@@ -8,13 +8,11 @@ export const translations = {
 
     // Roles
     admin: 'Main Admin',
-    teacher: 'Teacher / Staff',
     student: 'Student',
 
     // Navigation
     dashboard: 'Dashboard',
     students: 'Students',
-    teachers: 'Teachers / Staff',
     attendance: 'Daily Attendance',
     subjects: 'Subjects & Materials',
     questionPapers: 'Question Papers',
@@ -34,7 +32,6 @@ export const translations = {
 
     // Dashboard Cards & Metrics
     totalStudents: 'Total Students',
-    totalTeachers: 'Total Teachers',
     presentToday: 'Present Today',
     absentToday: 'Absent Today',
     lateToday: 'Late Arrivals',
@@ -47,7 +44,6 @@ export const translations = {
     // Actions & Buttons
     addStudent: 'Add New Student',
     editStudent: 'Edit Student',
-    addTeacher: 'Add New Teacher',
     markAttendance: 'Mark Attendance',
     createTest: 'Create New Test',
     createAssignment: 'Create Assignment',
@@ -114,7 +110,7 @@ export const translations = {
     duration: 'Duration',
     minutes: 'minutes',
     deadline: 'Deadline',
-    feedback: 'Teacher Feedback',
+    feedback: 'Administrator Feedback',
     active: 'Active',
     inactive: 'Inactive',
 
@@ -130,13 +126,11 @@ export const translations = {
 
     // Roles
     admin: 'தலைமை நிர்வாகி (Admin)',
-    teacher: 'ஆசிரியர் / பணியாளர் (Teacher)',
     student: 'மாணவர் (Student)',
 
     // Navigation
     dashboard: 'முகப்பு பலகை',
     students: 'மாணவர்கள்',
-    teachers: 'ஆசிரியர்கள்',
     attendance: 'தினசரி வருகைப் பதிவு',
     subjects: 'பாடங்கள் & பாடக் குறிப்புகள்',
     questionPapers: 'வினாத்தாள்கள்',
@@ -156,7 +150,6 @@ export const translations = {
 
     // Dashboard Cards & Metrics
     totalStudents: 'மொத்த மாணவர்கள்',
-    totalTeachers: 'மொத்த ஆசிரியர்கள்',
     presentToday: 'இன்று வந்தவர்கள்',
     absentToday: 'வராதவர்கள்',
     lateToday: 'தாமதமாக வந்தவர்கள்',
@@ -169,7 +162,6 @@ export const translations = {
     // Actions & Buttons
     addStudent: 'புதிய மாணவர் சேர்க்க',
     editStudent: 'மாணவர் விவரம் திருத்து',
-    addTeacher: 'புதிய ஆசிரியர் சேர்க்க',
     markAttendance: 'வருகை பதிவு செய்க',
     createTest: 'புதிய தேர்வு உருவாக்கு',
     createAssignment: 'புதிய ஒப்படைப்பு உருவாக்கு',
@@ -236,7 +228,7 @@ export const translations = {
     duration: 'கால அளவு',
     minutes: 'நிமிடங்கள்',
     deadline: 'கடைசி தேதி & நேரம்',
-    feedback: 'ஆசிரியர் கருத்துரை',
+    feedback: 'நிர்வாகி கருத்துரை',
     active: 'செயலில்',
     inactive: 'செயலற்ற',
 

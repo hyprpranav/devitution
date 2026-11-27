@@ -56,7 +56,10 @@ const getFirebaseAuthErrorMessage = (error: unknown): string => {
 };
 
 const createUserProfile = (uid: string, data: Record<string, unknown>): User => {
-  if (data.role !== 'admin' && data.role !== 'teacher' && data.role !== 'student') {
+  if (data.role === 'teacher') {
+    throw new Error('Teacher accounts are no longer supported. Contact the administrator.');
+  }
+  if (data.role !== 'admin' && data.role !== 'student') {
     throw new Error('The Firebase account is missing a valid user role.');
   }
   return {
@@ -91,8 +94,6 @@ const syncVerifiedEmail = async (
   const profileId = typeof data.profileId === 'string' ? data.profileId : '';
   if (profileId && data.role === 'student') {
     batch.update(doc(db, 'students', profileId), { email });
-  } else if (profileId && data.role === 'teacher') {
-    batch.update(doc(db, 'teachers', profileId), { email });
   }
   await batch.commit();
   return { ...data, email };
@@ -143,6 +144,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       let profileData = profileSnapshot.data();
+      if (profileData.role === 'teacher') {
+        await signOut(auth);
+        setUser(null);
+        setIsReady(true);
+        return;
+      }
       let profile = createUserProfile(firebaseUser.uid, profileData);
       if (profile.isActive === false) {
         await signOut(auth);
@@ -209,6 +216,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       let profileData = profileSnapshot.data();
+      if (profileData.role === 'teacher') {
+        await signOut(auth);
+        return {
+          success: false,
+          message: 'Teacher accounts are no longer supported. Contact the administrator.',
+        };
+      }
       let profile = createUserProfile(credential.user.uid, profileData);
       if (!profile.isActive) {
         await signOut(auth);

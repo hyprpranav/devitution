@@ -10,7 +10,6 @@ const auth = getAuth();
 const db = getFirestore();
 const ROOT_ADMIN_EMAIL = 'devitution7@gmail.com';
 
-type Role = 'admin' | 'teacher' | 'student';
 const stringField = (value: unknown, name: string, maxLength = 500): string => {
   if (typeof value !== 'string' || value.trim().length === 0 || value.length > maxLength) {
     throw new HttpsError('invalid-argument', `Invalid ${name}.`);
@@ -24,9 +23,6 @@ const objectField = (value: unknown, name: string): Record<string, unknown> => {
   }
   return value as Record<string, unknown>;
 };
-
-const isRole = (value: unknown): value is Role =>
-  value === 'admin' || value === 'teacher' || value === 'student';
 
 const requireAdmin = async (request: CallableRequest): Promise<string> => {
   const uid = request.auth?.uid;
@@ -43,27 +39,13 @@ const requireAdmin = async (request: CallableRequest): Promise<string> => {
   return uid;
 };
 
-const requireStaff = async (request: CallableRequest): Promise<string> => {
-  const uid = request.auth?.uid;
-  const email = request.auth?.token.email;
-  if (!uid || !email || request.auth?.token.email_verified !== true) {
-    throw new HttpsError('unauthenticated', 'Sign in with a verified Firebase account.');
-  }
-  if (email.toLowerCase() === ROOT_ADMIN_EMAIL) return uid;
-  const userDoc = await db.doc(`users/${uid}`).get();
-  if (!userDoc.exists || !['admin', 'teacher'].includes(String(userDoc.data()?.role)) || userDoc.data()?.isActive === false) {
-    throw new HttpsError('permission-denied', 'Staff access is required.');
-  }
-  return uid;
-};
-
 const randomPassword = (): string => randomBytes(32).toString('base64url');
 
 const getOrCreateAuthUser = async (
   email: string,
   name: string,
   phone: string,
-  role: 'student' | 'teacher',
+  role: 'student',
   profileId: string,
   isActive: boolean
 ): Promise<{ user: UserRecord; created: boolean }> => {
@@ -105,8 +87,8 @@ export const submitRegistrationRequest = onCall(
   async (request) => {
     const data = objectField(request.data, 'request');
     const type = data.type;
-    if (type !== 'student' && type !== 'teacher') {
-      throw new HttpsError('invalid-argument', 'Registration type must be student or teacher.');
+    if (type !== 'student') {
+      throw new HttpsError('invalid-argument', 'Only student admission requests are accepted.');
     }
 
     const email = stringField(data.email, 'email', 254).toLowerCase();
@@ -159,10 +141,6 @@ export const submitRegistrationRequest = onCall(
       enrolledSubjects: Array.isArray(data.enrolledSubjects)
         ? data.enrolledSubjects.filter((item): item is string => typeof item === 'string').slice(0, 30)
         : [],
-      qualifications: typeof data.qualifications === 'string' ? data.qualifications.slice(0, 200) : '',
-      subjectsTaught: Array.isArray(data.subjectsTaught)
-        ? data.subjectsTaught.filter((item): item is string => typeof item === 'string').slice(0, 30)
-        : [],
       photo: typeof data.photo === 'string' && data.photo.startsWith('https://') ? data.photo : '',
       status: 'pending',
       requestedAt: new Date().toISOString(),
@@ -180,11 +158,11 @@ export const submitRegistrationRequest = onCall(
 export const provisionUserAccount = onCall(
   { enforceAppCheck: true },
   async (request) => {
-    await requireStaff(request);
+    await requireAdmin(request);
     const data = objectField(request.data, 'account');
     const role = data.role;
-    if (role !== 'student' && role !== 'teacher') {
-      throw new HttpsError('invalid-argument', 'Only student and teacher accounts can be provisioned here.');
+    if (role !== 'student') {
+      throw new HttpsError('invalid-argument', 'Only student accounts can be provisioned here.');
     }
     const profile = objectField(data.profile, 'profile');
     const email = stringField(profile.email, 'email', 254).toLowerCase();
@@ -193,7 +171,7 @@ export const provisionUserAccount = onCall(
     const profileId = stringField(profile.id, 'profile ID', 128);
     const active = profile.isActive !== false;
     if (email === ROOT_ADMIN_EMAIL) {
-      throw new HttpsError('failed-precondition', 'The permanent administrator email cannot be used for a student or teacher profile.');
+      throw new HttpsError('failed-precondition', 'The permanent administrator email cannot be used for a student profile.');
     }
 
     const linkedUser = await db.collection('users').where('profileId', '==', profileId).limit(1).get();
@@ -226,12 +204,11 @@ export const provisionUserAccount = onCall(
       isActive: active,
       createdAt: typeof profile.createdAt === 'string' ? profile.createdAt : new Date().toISOString(),
       profileId,
-      ...(role === 'student' ? { studentId: stringField(profile.studentId, 'student ID', 80) } : {}),
-      ...(role === 'teacher' ? { teacherId: stringField(profile.teacherId, 'teacher ID', 80) } : {}),
+      studentId: stringField(profile.studentId, 'student ID', 80),
     };
     const batch = db.batch();
     batch.set(db.doc(`users/${user.uid}`), userData, { merge: true });
-    batch.set(db.doc(`${role === 'student' ? 'students' : 'teachers'}/${profileId}`), profile, { merge: true });
+    batch.set(db.doc(`students/${profileId}`), profile, { merge: true });
     await batch.commit();
 
     return { uid: user.uid, email, created };
@@ -244,11 +221,11 @@ export const deleteManagedAccount = onCall(
     await requireAdmin(request);
     const data = objectField(request.data, 'account');
     const role = data.role;
-    if (role !== 'student' && role !== 'teacher') {
-      throw new HttpsError('invalid-argument', 'Only student and teacher accounts can be deleted here.');
+    if (role !== 'student') {
+      throw new HttpsError('invalid-argument', 'Only student accounts can be deleted here.');
     }
     const id = stringField(data.id, 'profile ID', 128);
-    const profileRef = db.doc(`${role === 'student' ? 'students' : 'teachers'}/${id}`);
+    const profileRef = db.doc(`students/${id}`);
     const profile = await profileRef.get();
     if (!profile.exists) throw new HttpsError('not-found', 'Profile not found.');
 
@@ -287,6 +264,9 @@ export const reviewRegistrationRequest = onCall(
     if (registration.status !== 'pending') {
       throw new HttpsError('failed-precondition', 'This registration request has already been reviewed.');
     }
+    if (registration.type !== 'student') {
+      throw new HttpsError('failed-precondition', 'Only student admission requests can be reviewed.');
+    }
 
     if (action === 'reject') {
       await requestRef.update({
@@ -305,69 +285,47 @@ export const reviewRegistrationRequest = onCall(
       }
       return { status: 'rejected' };
     }
-    if (action !== 'approve' || (registration.type !== 'student' && registration.type !== 'teacher')) {
+    if (action !== 'approve') {
       throw new HttpsError('invalid-argument', 'Invalid registration review action.');
     }
 
     const email = stringField(registration.email, 'email', 254).toLowerCase();
     const name = stringField(registration.name, 'name', 120);
     let profileId: string;
-    let role: 'student' | 'teacher';
-    let profile: Record<string, unknown>;
-    if (registration.type === 'student') {
-      role = 'student';
-      const counterRef = db.doc('counters/studentId');
-      const next = await db.runTransaction(async (transaction) => {
-        const counter = await transaction.get(counterRef);
-        const current = Number(counter.data()?.value || 0);
-        const value = current + 1;
-        transaction.set(counterRef, { value }, { merge: true });
-        return value;
-      });
-      const studentId = `DT${String(next).padStart(3, '0')}`;
-      profileId = `std-${requestId}`;
-      profile = {
-        id: profileId,
-        studentId,
-        name,
-        photo: typeof registration.photo === 'string' ? registration.photo : '',
-        dob: '',
-        gender: 'Other',
-        parentName: typeof registration.parentName === 'string' ? registration.parentName : '',
-        parentContact: typeof registration.parentContact === 'string' ? registration.parentContact : registration.phone,
-        studentContact: registration.phone,
-        email,
-        residentialAddress: typeof registration.residentialAddress === 'string' ? registration.residentialAddress : '',
-        schoolName: typeof registration.schoolName === 'string' ? registration.schoolName : '',
-        studyingClass: typeof registration.studyingClass === 'string' ? registration.studyingClass : '',
-        boardSyllabus: registration.boardSyllabus || 'CBSE',
-        groupSpecialization: typeof registration.groupSpecialization === 'string' ? registration.groupSpecialization : '',
-        academicYear: new Date().getFullYear() + '-' + (new Date().getFullYear() + 1),
-        tuitionBatch: typeof registration.tuitionBatch === 'string' ? registration.tuitionBatch : '',
-        enrolledSubjects: Array.isArray(registration.enrolledSubjects) ? registration.enrolledSubjects : [],
-        admissionDate: new Date().toISOString().slice(0, 10),
-        upcomingExamDates: [],
-        isActive: true,
-      };
-    } else {
-      role = 'teacher';
-      const teachers = await db.collection('teachers').get();
-      const teacherId = `TCH-${String(teachers.size + 1).padStart(3, '0')}`;
-      profileId = `tch-${requestId}`;
-      profile = {
-        id: profileId,
-        teacherId,
-        name,
-        email,
-        phone: registration.phone,
-        photo: typeof registration.photo === 'string' ? registration.photo : '',
-        subjectsTaught: Array.isArray(registration.subjectsTaught) ? registration.subjectsTaught : [],
-        assignedBatches: typeof registration.tuitionBatch === 'string' ? [registration.tuitionBatch] : [],
-        qualifications: typeof registration.qualifications === 'string' ? registration.qualifications : '',
-        joinedDate: new Date().toISOString().slice(0, 10),
-        isActive: true,
-      };
-    }
+    const role = 'student' as const;
+    const counterRef = db.doc('counters/studentId');
+    const next = await db.runTransaction(async (transaction) => {
+      const counter = await transaction.get(counterRef);
+      const current = Number(counter.data()?.value || 0);
+      const value = current + 1;
+      transaction.set(counterRef, { value }, { merge: true });
+      return value;
+    });
+    const studentId = `DT${String(next).padStart(3, '0')}`;
+    profileId = `std-${requestId}`;
+    const profile = {
+      id: profileId,
+      studentId,
+      name,
+      photo: typeof registration.photo === 'string' ? registration.photo : '',
+      dob: '',
+      gender: 'Other',
+      parentName: typeof registration.parentName === 'string' ? registration.parentName : '',
+      parentContact: typeof registration.parentContact === 'string' ? registration.parentContact : registration.phone,
+      studentContact: registration.phone,
+      email,
+      residentialAddress: typeof registration.residentialAddress === 'string' ? registration.residentialAddress : '',
+      schoolName: typeof registration.schoolName === 'string' ? registration.schoolName : '',
+      studyingClass: typeof registration.studyingClass === 'string' ? registration.studyingClass : '',
+      boardSyllabus: registration.boardSyllabus || 'CBSE',
+      groupSpecialization: typeof registration.groupSpecialization === 'string' ? registration.groupSpecialization : '',
+      academicYear: new Date().getFullYear() + '-' + (new Date().getFullYear() + 1),
+      tuitionBatch: typeof registration.tuitionBatch === 'string' ? registration.tuitionBatch : '',
+      enrolledSubjects: Array.isArray(registration.enrolledSubjects) ? registration.enrolledSubjects : [],
+      admissionDate: new Date().toISOString().slice(0, 10),
+      upcomingExamDates: [],
+      isActive: true,
+    };
 
     if (email === ROOT_ADMIN_EMAIL) {
       throw new HttpsError('failed-precondition', 'The permanent administrator email cannot be used for an admission request.');
@@ -389,12 +347,10 @@ export const reviewRegistrationRequest = onCall(
       isActive: true,
       createdAt: new Date().toISOString(),
       profileId,
-      ...(role === 'student'
-        ? { studentId: profile.studentId }
-        : { teacherId: profile.teacherId }),
+      studentId: profile.studentId,
     };
     const batch = db.batch();
-    batch.set(db.doc(`${role === 'student' ? 'students' : 'teachers'}/${profileId}`), profile);
+    batch.set(db.doc(`students/${profileId}`), profile);
     batch.set(db.doc(`users/${user.uid}`), userData);
     batch.update(requestRef, { status: 'approved', profileId, uid: user.uid });
     await batch.commit();
@@ -404,7 +360,7 @@ export const reviewRegistrationRequest = onCall(
       email,
       role,
       profileId,
-      id: role === 'student' ? profile.studentId : profile.teacherId,
+      id: profile.studentId,
       sendPasswordReset: created,
     };
   }

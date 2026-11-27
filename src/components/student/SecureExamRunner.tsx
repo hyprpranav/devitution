@@ -762,7 +762,7 @@ export const SecureExamRunner: React.FC<SecureExamRunnerProps> = ({
               {t('examSubmittedSuccess')}
             </h3>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Your examination answers have been securely recorded. Your teacher will evaluate your paper and release final marks on your dashboard.
+              Your examination answers have been securely recorded. The administrator will evaluate your paper and release final marks on your dashboard.
             </p>
             <button
               onClick={() => {

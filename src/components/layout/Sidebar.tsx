@@ -4,7 +4,6 @@ import { useLanguage } from '../../i18n/LanguageContext';
 import {
   LayoutDashboard,
   Users,
-  UserCheck,
   CalendarCheck,
   BookOpen,
   FileQuestion,
@@ -15,20 +14,17 @@ import {
   Bot,
   User,
   GraduationCap,
-  ClipboardList,
 } from 'lucide-react';
 
 export type ActiveTab =
   | 'dashboard'
   | 'students'
-  | 'teachers'
   | 'attendance'
   | 'subjects'
   | 'tests'
   | 'questionBank'
   | 'aiExtractor'
   | 'assignments'
-  | 'evaluate'
   | 'results'
   | 'aiAssistant'
   | 'profile';
@@ -63,7 +59,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       return [
         { id: 'dashboard', labelKey: 'dashboard', labelFallback: 'Dashboard', labelTa: 'முகப்பு பலகை', icon: LayoutDashboard },
         { id: 'students', labelKey: 'students', labelFallback: 'Students', labelTa: 'மாணவர்கள்', icon: Users },
-        { id: 'teachers', labelKey: 'teachers', labelFallback: 'Teachers / Staff', labelTa: 'ஆசிரியர்கள்', icon: UserCheck },
         { id: 'attendance', labelKey: 'attendance', labelFallback: 'Daily Attendance', labelTa: 'வருகைப் பதிவு', icon: CalendarCheck },
         { id: 'subjects', labelKey: 'subjects', labelFallback: 'Subjects & Materials', labelTa: 'பாடங்கள் & குறிப்புகள்', icon: BookOpen },
         { id: 'tests', labelKey: 'tests', labelFallback: 'Tests & Exams', labelTa: 'தேர்வுகள்', icon: FileSpreadsheet },
@@ -75,23 +70,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       ];
     }
 
-    if (role === 'teacher') {
-      return [
-        { id: 'dashboard', labelKey: 'dashboard', labelFallback: 'Dashboard', labelTa: 'முகப்பு பலகை', icon: LayoutDashboard },
-        { id: 'attendance', labelKey: 'attendance', labelFallback: 'Mark Attendance', labelTa: 'வருகைப் பதிவு', icon: CalendarCheck },
-        { id: 'students', labelKey: 'students', labelFallback: 'My Students', labelTa: 'என் மாணவர்கள்', icon: Users },
-        { id: 'subjects', labelKey: 'subjects', labelFallback: 'Study Materials', labelTa: 'பாடக் குறிப்புகள்', icon: BookOpen },
-        { id: 'aiExtractor', labelKey: 'aiExtractor', labelFallback: 'AI Paper Scanner', labelTa: 'AI வினா ஸ்கேனர்', icon: Sparkles, badge: 'AI' },
-        { id: 'questionBank', labelKey: 'questionBank', labelFallback: 'Question Bank', labelTa: 'வினா வங்கி', icon: FileQuestion },
-        { id: 'tests', labelKey: 'tests', labelFallback: 'Create Tests', labelTa: 'தேர்வுகள்', icon: FileSpreadsheet },
-        { id: 'evaluate', labelKey: 'evaluate', labelFallback: 'Evaluate Submissions', labelTa: 'மதிப்பீடு செய்க', icon: ClipboardList, badge: 'New' },
-        { id: 'assignments', labelKey: 'assignments', labelFallback: 'Assignments', labelTa: 'ஒப்படைப்புகள்', icon: CheckSquare },
-        { id: 'results', labelKey: 'results', labelFallback: 'Student Performance', labelTa: 'செயல்திறன்', icon: Award },
-        { id: 'profile', labelKey: 'profile', labelFallback: 'My Profile', labelTa: 'என் சுயவிவரம்', icon: User },
-      ];
-    }
-
-    // Student Role
+    // Student role
     return [
       { id: 'dashboard', labelKey: 'dashboard', labelFallback: 'Dashboard', labelTa: 'முகப்பு பலகை', icon: LayoutDashboard },
       { id: 'profile', labelKey: 'profile', labelFallback: 'My Profile & ID', labelTa: 'சுயவிவரம் & ID', icon: User },

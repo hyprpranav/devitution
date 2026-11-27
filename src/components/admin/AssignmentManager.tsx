@@ -60,7 +60,7 @@ export const AssignmentManager: React.FC = () => {
     e.preventDefault();
     if (!title.trim() || !selectedSubject || !user || !studyingClass.trim() ||
       !Number.isFinite(totalMarks) || totalMarks < 1) {
-      setError('Enter a title, choose a Firebase subject and class, enter positive total marks, and sign in as staff.');
+      setError('Enter a title, choose a Firebase subject and class, enter positive total marks, and sign in as an administrator.');
       return;
     }
 
@@ -453,7 +453,7 @@ export const AssignmentManager: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1">Teacher Remarks & Feedback</label>
+                <label className="block font-semibold mb-1">Administrator Remarks & Feedback</label>
                 <input
                   type="text"
                   value={gradeFeedback}

@@ -99,7 +99,7 @@ export const StudentAssignments: React.FC = () => {
       await DataService.saveAssignmentSubmission(submission);
       setSubmittingTask(null);
       refreshAll();
-      alert('Assignment submitted successfully for teacher grading!');
+      alert('Assignment submitted successfully for administrator review!');
     } catch (error) {
       setSubmissionError(error instanceof Error ? error.message : 'Assignment could not be saved to Firebase.');
     } finally {
@@ -117,7 +117,7 @@ export const StudentAssignments: React.FC = () => {
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
           {language === 'ta'
             ? 'ஒதுக்கப்பட்ட பணிகளை முடித்து விடைகளை சமர்ப்பித்து ஆசிரியர் மதிப்பெண் பெறுங்கள்'
-            : 'View assigned homework and daily quizzes, submit handwritten notes / typed solutions, and review teacher feedback.'}
+            : 'View assigned homework and daily quizzes, submit handwritten notes / typed solutions, and review administrator feedback.'}
         </p>
       </div>
 
@@ -175,7 +175,7 @@ export const StudentAssignments: React.FC = () => {
 
                 {isGraded && submission.feedback && (
                   <div className="p-3 bg-emerald-50/60 dark:bg-emerald-950/30 rounded-xl border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-800 dark:text-emerald-300 space-y-0.5">
-                    <span className="font-bold block text-[10px] uppercase">Teacher Feedback:</span>
+                    <span className="font-bold block text-[10px] uppercase">Administrator Feedback:</span>
                     <p className="italic">{submission.feedback}</p>
                   </div>
                 )}
@@ -263,7 +263,7 @@ export const StudentAssignments: React.FC = () => {
                   className="flex items-center gap-1.5 px-5 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold rounded-xl shadow-md"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>{isSaving ? 'Saving...' : 'Submit to Teacher'}</span>
+                  <span>{isSaving ? 'Saving...' : 'Submit for Review'}</span>
                 </button>
               </div>
             </form>

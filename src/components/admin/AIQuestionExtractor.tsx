@@ -333,7 +333,7 @@ export const AIQuestionExtractor: React.FC<AIQuestionExtractorProps> = ({
   const handlePublishWorksheet = async () => {
     if (extractedQuestions.length === 0) return;
     if (!selectedSubject || !user || !selectedSubject.studyingClass) {
-      setUploadError('Select a Firebase subject and sign in as staff before publishing a worksheet.');
+      setUploadError('Select a Firebase subject and sign in as an administrator before publishing a worksheet.');
       return;
     }
     const formatted = getFormattedQuestions();
@@ -381,7 +381,7 @@ export const AIQuestionExtractor: React.FC<AIQuestionExtractorProps> = ({
   const handleSaveToStudyMaterials = async () => {
     if (extractedQuestions.length === 0) return;
     if (!selectedSubject || !user) {
-      setUploadError('Select a Firebase subject and sign in as staff before saving study material.');
+      setUploadError('Select a Firebase subject and sign in as an administrator before saving study material.');
       return;
     }
     const formatted = getFormattedQuestions();
@@ -717,7 +717,7 @@ export const AIQuestionExtractor: React.FC<AIQuestionExtractorProps> = ({
                   {/* Verified Answer Key */}
                   <div className="p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-100 dark:border-slate-800 text-[11px] space-y-1">
                     <span className="font-semibold text-indigo-600 dark:text-indigo-400 block">
-                      Teacher Verified Answer Key:
+                      Administrator Verified Answer Key:
                     </span>
                     <input
                       type="text"

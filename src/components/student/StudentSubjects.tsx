@@ -3,6 +3,7 @@ import { Subject, Chapter, StudyMaterial } from '../../types';
 import { DataService } from '../../services/dataService';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
+import { getEnrolledSubjectRecords } from '../../data/studentSubjectCatalog';
 import {
   BookOpen,
   FileText,
@@ -23,9 +24,7 @@ export const StudentSubjects: React.FC = () => {
 
   // Enforce rule: Students see only subjects enrolled by them!
   const allSubjects = DataService.getSubjects();
-  const studentSubjects = allSubjects.filter((s) =>
-    student?.enrolledSubjects?.includes(s.id)
-  );
+  const studentSubjects = getEnrolledSubjectRecords(student, allSubjects);
 
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>(
     studentSubjects[0]?.id || ''
@@ -142,6 +141,11 @@ export const StudentSubjects: React.FC = () => {
 
             {/* List */}
             <div className="space-y-3">
+              {subjectMaterials.length === 0 && (
+                <p className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 text-xs text-slate-500 dark:text-slate-400">
+                  No learning resources have been uploaded for this subject yet.
+                </p>
+              )}
               {subjectMaterials.map((mat) => (
                 <div
                   key={mat.id}

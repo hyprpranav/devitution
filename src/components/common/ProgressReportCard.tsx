@@ -225,7 +225,7 @@ export const ProgressReportCard: React.FC<ProgressReportCardProps> = ({ student,
                       <th className="p-3">Marks</th>
                       <th className="p-3">%</th>
                       <th className="p-3">Grade</th>
-                      <th className="p-3">Teacher Remarks</th>
+                      <th className="p-3">Administrator Remarks</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
@@ -250,7 +250,7 @@ export const ProgressReportCard: React.FC<ProgressReportCardProps> = ({ student,
                               </span>
                             </td>
                             <td className="p-3 text-slate-500 dark:text-slate-400 italic">
-                              {sub.teacherFeedback || 'No teacher remarks recorded.'}
+                              {sub.teacherFeedback || 'No administrator remarks recorded.'}
                             </td>
                           </tr>
                         );
@@ -275,21 +275,21 @@ export const ProgressReportCard: React.FC<ProgressReportCardProps> = ({ student,
               </div>
             </div>
 
-            {/* Teacher Remarks & Signatures */}
+            {/* Administrator Remarks & Signatures */}
             <div className="pt-4 border-t border-slate-200 dark:border-slate-800">
               <div className="p-4 bg-slate-50 dark:bg-slate-800/40 rounded-xl mb-6 text-xs">
                 <span className="font-semibold text-slate-700 dark:text-slate-300">
-                  Principal & Class Teacher Assessment:
+                  Administrator Assessment:
                 </span>
                 <p className="text-slate-600 dark:text-slate-400 mt-1 italic leading-relaxed">
-                  No additional teacher remarks have been recorded for this student.
+                  No additional administrator remarks have been recorded for this student.
                 </p>
               </div>
 
               <div className="flex justify-between items-end pt-6 text-xs text-slate-500">
                 <div className="text-center">
                   <div className="w-40 border-b border-slate-300 dark:border-slate-700 mb-1" />
-                  <span>Class Teacher Signature</span>
+                  <span>Administrator Signature</span>
                 </div>
                 <div className="text-center">
                   <div className="w-40 border-b border-slate-300 dark:border-slate-700 mb-1" />

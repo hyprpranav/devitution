@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { useTheme } from '../../context/ThemeContext';
-import { FirebaseFunctionsService } from '../../services/firebaseFunctions';
-import { RegistrationRequest } from '../../types';
+import { FirebaseFunctionsService, type RegistrationInput } from '../../services/firebaseFunctions';
+import type { RegistrationRequest } from '../../types';
 import { PhotoUploadInput } from '../common/PhotoUploadInput';
 import {
   GraduationCap,
@@ -43,7 +43,6 @@ export const LandingPage: React.FC = () => {
   // Modals state
   const [showSignInModal, setShowSignInModal] = useState(false);
   const [showRegisterModal, setShowRegisterModal] = useState(false);
-  const [registerType, setRegisterType] = useState<'student' | 'teacher'>('student');
 
   // Sign-in state
   const [loginIdentifier, setLoginIdentifier] = useState('');
@@ -65,7 +64,6 @@ export const LandingPage: React.FC = () => {
     parentContact: '',
     residentialAddress: '',
     tuitionBatch: '',
-    qualifications: '',
     photo: '',
   });
   const [regSuccess, setRegSuccess] = useState(false);
@@ -97,7 +95,7 @@ export const LandingPage: React.FC = () => {
       setRegError('Enter your name, email, phone number, and password before submitting.');
       return;
     }
-    if (registerType === 'student' && !regForm.studyingClass) {
+    if (!regForm.studyingClass) {
       setRegError('Select the student class before submitting.');
       return;
     }
@@ -106,8 +104,8 @@ export const LandingPage: React.FC = () => {
       return;
     }
 
-    const request: Omit<RegistrationRequest, 'id' | 'status' | 'requestedAt'> = {
-      type: registerType,
+    const request: RegistrationInput = {
+      type: 'student',
       name: regForm.name,
       email: regForm.email.toLowerCase().trim(),
       phone: regForm.phone,
@@ -117,9 +115,7 @@ export const LandingPage: React.FC = () => {
       parentContact: regForm.parentContact,
       residentialAddress: regForm.residentialAddress,
       tuitionBatch: regForm.tuitionBatch,
-      qualifications: regForm.qualifications,
       photo: regForm.photo,
-      subjectsTaught: registerType === 'teacher' ? [] : undefined,
     };
 
     setIsRegistering(true);
@@ -258,7 +254,7 @@ export const LandingPage: React.FC = () => {
               }}
               className="w-full sm:w-auto px-7 py-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-850 text-slate-800 dark:text-slate-200 font-bold text-xs sm:text-sm rounded-2xl shadow-xs transition-colors"
             >
-              <span>{isTamil ? 'மாணவர் / பணியாளர் விண்ணப்பம்' : 'New Student & Staff Application'}</span>
+              <span>{isTamil ? 'மாணவர் சேர்க்கை விண்ணப்பம்' : 'Student Admission Application'}</span>
             </button>
           </div>
 
@@ -268,9 +264,9 @@ export const LandingPage: React.FC = () => {
               <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-2">
                 <Users className="w-4 h-4" />
               </div>
-              <div className="text-xl font-extrabold text-slate-900 dark:text-white">3-Role LMS</div>
+              <div className="text-xl font-extrabold text-slate-900 dark:text-white">2-Role LMS</div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                {isTamil ? 'நிர்வாகி, ஆசிரியர் மற்றும் மாணவர்' : 'Admin, Teacher & Student'}
+                {isTamil ? 'நிர்வாகி மற்றும் மாணவர்' : 'Administrator & Student'}
               </div>
             </div>
 
@@ -522,8 +518,8 @@ export const LandingPage: React.FC = () => {
                 <div>
                   <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">
                     {isTamil
-                      ? 'மாணவர் சேர்க்கை அல்லது ஆசிரியர் பணிக்கு விண்ணப்பிக்கவும்'
-                      : 'Apply for Tuition Admission or Faculty Staff'}
+                      ? 'மாணவர் சேர்க்கைக்கு விண்ணப்பிக்கவும்'
+                      : 'Apply for Student Admission'}
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                     {isTamil
@@ -532,40 +528,12 @@ export const LandingPage: React.FC = () => {
                   </p>
                 </div>
 
-                {/* Role Tabs */}
-                <div className="flex items-center gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl">
-                  <button
-                    type="button"
-                    onClick={() => setRegisterType('student')}
-                    className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all ${
-                      registerType === 'student'
-                        ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
-                    }`}
-                  >
-                    {isTamil ? 'மாணவர் சேர்க்கை விண்ணப்பம்' : 'Student Admission Request'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRegisterType('teacher')}
-                    className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all ${
-                      registerType === 'teacher'
-                        ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
-                    }`}
-                  >
-                    {isTamil ? 'ஆசிரியர் / பணியாளர் விண்ணப்பம்' : 'Teacher / Staff Application'}
-                  </button>
-                </div>
-
                 <form onSubmit={handleRegisterSubmit} className="space-y-4 text-xs">
                   {/* Photo Component (Optional) */}
                   <PhotoUploadInput
                     value={regForm.photo}
                     onChange={(url) => setRegForm({ ...regForm, photo: url })}
-                    label={registerType === 'student'
-                      ? isTamil ? 'மாணவர் சுயவிவரப் படம்' : 'Student Profile Photo'
-                      : isTamil ? 'ஆசிரியர் சுயவிவரப் படம்' : 'Teacher Profile Photo'}
+                    label={isTamil ? 'மாணவர் சுயவிவரப் படம்' : 'Student Profile Photo'}
                     subLabel={isTamil
                       ? '(விருப்பமானது — படம் எடுக்கவும் அல்லது பின்னர் பதிவேற்றவும்)'
                       : '(Optional — snap from camera or upload later)'}
@@ -629,107 +597,87 @@ export const LandingPage: React.FC = () => {
                       />
                     </div>
 
-                    {registerType === 'student' ? (
-                      <>
-                        <div>
-                          <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
-                            Studying Class / Standard *
-                          </label>
-                          <select
-                            required
-                            value={regForm.studyingClass}
-                            onChange={(e) => setRegForm({ ...regForm, studyingClass: e.target.value })}
-                            className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
-                          >
-                            <option value="">Select a class</option>
-                            <option value="Class 10">Class 10 (SSLC / CBSE)</option>
-                            <option value="Class 11">Class 11 (Higher Secondary)</option>
-                            <option value="Class 12">Class 12 (Board Exam Batch)</option>
-                            <option value="Class 9">Class 9 (Foundation)</option>
-                          </select>
-                        </div>
+                    <div>
+                      <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
+                        Studying Class / Standard *
+                      </label>
+                      <select
+                        required
+                        value={regForm.studyingClass}
+                        onChange={(e) => setRegForm({ ...regForm, studyingClass: e.target.value })}
+                        className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
+                      >
+                        <option value="">Select a class</option>
+                        <option value="Class 10">Class 10 (SSLC / CBSE)</option>
+                        <option value="Class 11">Class 11 (Higher Secondary)</option>
+                        <option value="Class 12">Class 12 (Board Exam Batch)</option>
+                        <option value="Class 9">Class 9 (Foundation)</option>
+                      </select>
+                    </div>
 
-                        <div>
-                          <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
-                            Tuition Batch
-                          </label>
-                          <input
-                            type="text"
-                            value={regForm.tuitionBatch}
-                            onChange={(e) => setRegForm({ ...regForm, tuitionBatch: e.target.value })}
-                            placeholder="Enter your batch, if known"
-                            className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
-                          />
-                        </div>
+                    <div>
+                      <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
+                        Tuition Batch
+                      </label>
+                      <input
+                        type="text"
+                        value={regForm.tuitionBatch}
+                        onChange={(e) => setRegForm({ ...regForm, tuitionBatch: e.target.value })}
+                        placeholder="Enter your batch, if known"
+                        className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
+                      />
+                    </div>
 
-                        <div>
-                          <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
-                            Current School Name
-                          </label>
-                          <input
-                            type="text"
-                            value={regForm.schoolName}
-                            onChange={(e) => setRegForm({ ...regForm, schoolName: e.target.value })}
-                            placeholder="e.g. St. Joseph Higher Secondary"
-                            className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
-                          />
-                        </div>
+                    <div>
+                      <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
+                        Current School Name
+                      </label>
+                      <input
+                        type="text"
+                        value={regForm.schoolName}
+                        onChange={(e) => setRegForm({ ...regForm, schoolName: e.target.value })}
+                        placeholder="e.g. St. Joseph Higher Secondary"
+                        className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
+                      />
+                    </div>
 
-                        <div>
-                          <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
-                            Parent / Guardian Name
-                          </label>
-                          <input
-                            type="text"
-                            value={regForm.parentName}
-                            onChange={(e) => setRegForm({ ...regForm, parentName: e.target.value })}
-                            placeholder="e.g. S. Sundaram (Father)"
-                            className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
-                          />
-                        </div>
+                    <div>
+                      <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
+                        Parent / Guardian Name
+                      </label>
+                      <input
+                        type="text"
+                        value={regForm.parentName}
+                        onChange={(e) => setRegForm({ ...regForm, parentName: e.target.value })}
+                        placeholder="e.g. S. Sundaram (Father)"
+                        className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
+                      />
+                    </div>
 
-                        <div>
-                          <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
-                            Parent Phone Number
-                          </label>
-                          <input
-                            type="tel"
-                            value={regForm.parentContact}
-                            onChange={(e) => setRegForm({ ...regForm, parentContact: e.target.value })}
-                            placeholder="+91 94440 98765"
-                            className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
-                          />
-                        </div>
-                        <div className="sm:col-span-2">
-                          <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
-                            Residential Address
-                          </label>
-                          <input
-                            type="text"
-                            value={regForm.residentialAddress}
-                            onChange={(e) => setRegForm({ ...regForm, residentialAddress: e.target.value })}
-                            placeholder="Student's residential address"
-                            className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
-                          />
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <div className="sm:col-span-2">
-                          <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
-                            Educational Qualifications & Subject Specialization *
-                          </label>
-                          <input
-                            type="text"
-                            required
-                            value={regForm.qualifications}
-                            onChange={(e) => setRegForm({ ...regForm, qualifications: e.target.value })}
-                            placeholder="e.g. M.Sc. Physics, B.Ed. (5 Years Board Exam Experience)"
-                            className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
-                          />
-                        </div>
-                      </>
-                    )}
+                    <div>
+                      <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
+                        Parent Phone Number
+                      </label>
+                      <input
+                        type="tel"
+                        value={regForm.parentContact}
+                        onChange={(e) => setRegForm({ ...regForm, parentContact: e.target.value })}
+                        placeholder="+91 94440 98765"
+                        className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
+                        Residential Address
+                      </label>
+                      <input
+                        type="text"
+                        value={regForm.residentialAddress}
+                        onChange={(e) => setRegForm({ ...regForm, residentialAddress: e.target.value })}
+                        placeholder="Student's residential address"
+                        className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
+                      />
+                    </div>
                   </div>
 
                   {regError && (

@@ -79,7 +79,6 @@ export const FirebaseDataStore = {
   loadForUser: async (role: UserRole, userId: string, studentId?: string): Promise<void> => {
     requireFirebaseUser();
     const isAdmin = role === 'admin';
-    const isStaff = role === 'admin' || role === 'teacher';
     if (role === 'student' && !studentId) {
       throw new Error('The student account is not linked to a student profile.');
     }
@@ -103,7 +102,7 @@ export const FirebaseDataStore = {
     };
 
     const loads: Promise<void>[] = [
-      loadList('devitution_students', studentId && !isStaff
+      loadList('devitution_students', studentId && !isAdmin
         ? [where('studentId', '==', studentId)]
         : []),
       loadList('devitution_subjects'),
@@ -114,7 +113,7 @@ export const FirebaseDataStore = {
       loadList('devitution_notifications'),
     ];
 
-    if (isStaff) {
+    if (isAdmin) {
       loads.push(
         loadList('devitution_teachers'),
         loadList('devitution_attendance'),
@@ -153,6 +152,9 @@ export const FirebaseDataStore = {
 
   save: async (key: string, value: unknown): Promise<void> => {
     requireFirebaseUser();
+    if (key === 'devitution_teachers') {
+      throw new Error('Historical teacher profiles are read-only.');
+    }
     if (key === 'devitution_settings') {
       await setDoc(doc(db, 'settings', 'centre'), stripUndefined(value) as DocumentData, { merge: true });
       memory.set(key, value);
@@ -203,6 +205,9 @@ export const FirebaseDataStore = {
 
   delete: async (key: string, id: string): Promise<void> => {
     requireFirebaseUser();
+    if (key === 'devitution_teachers') {
+      throw new Error('Historical teacher profiles are read-only.');
+    }
     const collectionName = COLLECTIONS[key];
     if (!collectionName) throw new Error(`Unknown Firebase data collection: ${key}`);
     await deleteDoc(doc(db, collectionName, id));

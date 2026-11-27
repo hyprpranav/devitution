@@ -3,6 +3,12 @@ import { StudentProfile } from '../../types';
 import { DataService } from '../../services/dataService';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { auth } from '../../services/firebase';
+import {
+  getStudentSubjectGroups,
+  getStudentSubjectOptions,
+  isHigherSecondaryClass,
+  isTamilNaduHigherSecondary,
+} from '../../data/studentSubjectCatalog';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { PDFUtils } from '../../utils/pdfGenerator';
 import { StudentIDCard } from '../common/StudentIDCard';
@@ -47,10 +53,23 @@ const getCloudErrorMessage = (error: unknown): string => {
     error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
       ? error.code
       : '';
-  if (code === 'permission-denied') {
-    return 'Firebase denied access. Confirm the Email/Password provider is enabled and deploy the updated Firestore rules.';
+  const message = error instanceof Error ? error.message : '';
+  if (code === 'functions/permission-denied' || code === 'permission-denied') {
+    return message || 'Firebase denied this operation. Confirm that the signed-in account has administrator access.';
   }
-  return error instanceof Error ? error.message : 'Firebase student sync failed.';
+  if (code === 'functions/unauthenticated') {
+    return 'Firebase rejected the request as unauthenticated. Sign in again with a verified administrator account; if it persists, check App Check configuration and deployed Cloud Functions.';
+  }
+  if (code === 'functions/failed-precondition') {
+    return message || 'Firebase rejected the request. Check the Cloud Function and App Check configuration.';
+  }
+  if (code === 'functions/internal') {
+    return `The Firebase Cloud Function failed internally${message ? `: ${message}` : '.'} Check the deployed function logs.`;
+  }
+  if (code.startsWith('functions/')) {
+    return `Firebase Cloud Function error (${code}): ${message || 'No additional details were returned.'}`;
+  }
+  return message || 'Firebase student sync failed.';
 };
 
 export const StudentManager: React.FC<StudentManagerProps> = () => {
@@ -58,13 +77,13 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
   const [students, setStudents] = useState<StudentProfile[]>(() => DataService.getStudents());
   const [isSavingCloud, setIsSavingCloud] = useState(false);
   const [cloudError, setCloudError] = useState('');
+  const [cloudWarning, setCloudWarning] = useState('');
   const canEditStudents = !cloudError && !isSavingCloud;
   const subjects = DataService.getSubjects();
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [classFilter, setClassFilter] = useState('ALL');
-  const [batchFilter, setBatchFilter] = useState('ALL');
   const [schoolFilter, setSchoolFilter] = useState('ALL');
 
   // Modals
@@ -103,6 +122,21 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
   };
 
   const [formData, setFormData] = useState<StudentProfile>(emptyForm);
+  const subjectGroups = getStudentSubjectGroups(
+    formData.studyingClass,
+    formData.boardSyllabus
+  );
+  const subjectOptions = getStudentSubjectOptions(
+    formData.studyingClass,
+    formData.boardSyllabus,
+    formData.groupSpecialization,
+    subjects
+  );
+  const isTamilNaduHse = isTamilNaduHigherSecondary(
+    formData.studyingClass,
+    formData.boardSyllabus
+  );
+  const isHigherSecondary = isHigherSecondaryClass(formData.studyingClass);
 
   const refreshList = () => {
     setStudents(DataService.getStudents());
@@ -110,7 +144,6 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
 
   // Distinct Filter options
   const uniqueClasses = Array.from(new Set(students.map((s) => s.studyingClass)));
-  const uniqueBatches = Array.from(new Set(students.map((s) => s.tuitionBatch)));
   const uniqueSchools = Array.from(new Set(students.map((s) => s.schoolName)));
 
   // Filtered Students
@@ -122,10 +155,9 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
       s.parentName.toLowerCase().includes(searchQuery.toLowerCase());
 
     const matchesClass = classFilter === 'ALL' || s.studyingClass === classFilter;
-    const matchesBatch = batchFilter === 'ALL' || s.tuitionBatch === batchFilter;
     const matchesSchool = schoolFilter === 'ALL' || s.schoolName === schoolFilter;
 
-    return matchesSearch && matchesClass && matchesBatch && matchesSchool;
+    return matchesSearch && matchesClass && matchesSchool;
   });
 
   const handleToggleActive = async (student: StudentProfile) => {
@@ -135,6 +167,7 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
       await DataService.provisionStudentAccount(updated);
       refreshList();
       setCloudError('');
+      setCloudWarning('');
     } catch (error) {
       setCloudError(getCloudErrorMessage(error));
     } finally {
@@ -149,6 +182,7 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
         await DataService.deleteStudent(id);
         refreshList();
         setCloudError('');
+        setCloudWarning('');
       } catch (error) {
         setCloudError(getCloudErrorMessage(error));
       } finally {
@@ -158,6 +192,7 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
   };
 
   const handleOpenAdd = () => {
+    setCloudWarning('');
     setFormData({
       ...emptyForm,
       studentId: DataService.generateNextStudentId(),
@@ -167,7 +202,14 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
   };
 
   const handleOpenEdit = (student: StudentProfile) => {
-    setFormData({ ...student });
+    setCloudWarning('');
+    setFormData({
+      ...student,
+      tuitionBatch: student.tuitionBatch || '',
+      enrolledSubjects: Array.isArray(student.enrolledSubjects)
+        ? student.enrolledSubjects
+        : [],
+    });
     setEditingStudent(student);
     setIsAddModalOpen(true);
   };
@@ -177,14 +219,70 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
     const studentToSave: StudentProfile = {
       ...formData,
       id: formData.id || 'std-' + Date.now(),
+      email: typeof formData.email === 'string' ? formData.email.trim() : '',
+      enrolledSubjects: Array.isArray(formData.enrolledSubjects)
+        ? formData.enrolledSubjects
+        : [],
     };
+    if (!studentToSave.email) {
+      setCloudError('A student email is required to create and link the Firebase login account.');
+      return;
+    }
+    if (subjectOptions.length === 0) {
+      setCloudError(
+        isHigherSecondary
+          ? 'Choose a higher-secondary group before selecting subjects.'
+          : 'Select a class and curriculum before selecting subjects.'
+      );
+      return;
+    }
+    const missingRequired = subjectOptions.filter(
+      (option) =>
+        option.required &&
+        !studentToSave.enrolledSubjects.includes(option.value) &&
+        !studentToSave.enrolledSubjects.includes(option.name)
+    );
+    if (missingRequired.length > 0) {
+      setCloudError(`Select the required group subjects: ${missingRequired.map((option) => option.name).join(', ')}.`);
+      return;
+    }
+    if (isTamilNaduHse) {
+      const selectedPartOneLanguages = subjectOptions.filter(
+        (option) =>
+          (option.name === 'Tamil' || option.name.startsWith('Other permitted Part I language')) &&
+          (studentToSave.enrolledSubjects.includes(option.value) ||
+            studentToSave.enrolledSubjects.includes(option.name))
+      );
+      if (selectedPartOneLanguages.length !== 1) {
+        setCloudError('Choose exactly one Part I language from the subjects list.');
+        return;
+      }
+    }
+    if (
+      !studentToSave.enrolledSubjects.some((selected) =>
+        subjectOptions.some((option) => option.value === selected || option.name === selected)
+      )
+    ) {
+      setCloudError('Select at least one enrolled subject.');
+      return;
+    }
+
     setIsSavingCloud(true);
+    setCloudError('');
+    setCloudWarning('');
     try {
       const { created } = await DataService.provisionStudentAccount(studentToSave);
-      if (created) await sendPasswordResetEmail(auth, studentToSave.email);
       setIsAddModalOpen(false);
       refreshList();
-      setCloudError('');
+      if (created) {
+        try {
+          await sendPasswordResetEmail(auth, studentToSave.email);
+        } catch (error) {
+          setCloudWarning(
+            `Student details were saved in Firebase, but the password setup email could not be sent: ${getCloudErrorMessage(error)}`
+          );
+        }
+      }
     } catch (error) {
       setCloudError(getCloudErrorMessage(error));
     } finally {
@@ -197,7 +295,6 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
       'Student ID',
       'Name',
       'Class',
-      'Batch',
       'School',
       'Parent Name',
       'Parent Contact',
@@ -209,7 +306,6 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
       s.studentId,
       s.name,
       s.studyingClass,
-      s.tuitionBatch,
       s.schoolName,
       s.parentName,
       s.parentContact,
@@ -224,10 +320,15 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
     <div className="space-y-6">
       {cloudError && (
         <div role="alert" className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl text-xs text-rose-700 dark:text-rose-300">
-          Student cloud sync failed: {cloudError}
+          Firebase operation failed: {cloudError}
           <button type="button" onClick={() => window.location.reload()} className="ml-2 font-bold underline">
             Reload and retry
           </button>
+        </div>
+      )}
+      {cloudWarning && (
+        <div role="status" className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-xl text-xs text-amber-800 dark:text-amber-200">
+          {cloudWarning}
         </div>
       )}
       {/* Header bar */}
@@ -239,7 +340,7 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             {language === 'ta'
               ? 'அனைத்து மாணவர்களின் முழுமையான 18 விவரங்கள், அடையாள அட்டை, வடிகட்டிகள் மற்றும் அறிக்கைகள்'
-              : 'Complete 18-detail student profiles, filter by class/batch, ID cards, and progress records'}
+              : 'Manage student profiles, filter by class or school, and access ID cards and progress records'}
           </p>
         </div>
 
@@ -271,7 +372,7 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
 
       {/* Filter and Search Bar */}
       <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-xs space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {/* Search */}
           <div className="relative">
             <input
@@ -296,18 +397,6 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
             ))}
           </select>
 
-          {/* Batch Filter */}
-          <select
-            value={batchFilter}
-            onChange={(e) => setBatchFilter(e.target.value)}
-            className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-700 dark:text-slate-300"
-          >
-            <option value="ALL">{t('allBatches')}</option>
-            {uniqueBatches.map((b) => (
-              <option key={b} value={b}>{b}</option>
-            ))}
-          </select>
-
           {/* School Filter */}
           <select
             value={schoolFilter}
@@ -329,7 +418,7 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
             <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 uppercase text-[10px] tracking-wider border-b border-slate-100 dark:border-slate-800">
               <tr>
                 <th className="py-3 px-4">Student</th>
-                <th className="py-3 px-4">ID & Batch</th>
+                <th className="py-3 px-4">Student ID</th>
                 <th className="py-3 px-4">School & Standard</th>
                 <th className="py-3 px-4">Parent Details</th>
                 <th className="py-3 px-4">Status</th>
@@ -355,7 +444,7 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
                       </div>
                     </td>
 
-                    {/* ID & Batch with Scannable QR Code */}
+                    {/* Student ID with Scannable QR Code */}
                     <td className="py-3.5 px-4">
                       <div className="flex items-center gap-2.5">
                         <StudentQRCode
@@ -368,9 +457,6 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
                           <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
                             {s.studentId}
                           </span>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate max-w-[160px]">
-                            {s.tuitionBatch}
-                          </p>
                         </div>
                       </div>
                     </td>
@@ -500,7 +586,7 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
             <form onSubmit={handleSaveStudent} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto text-xs">
               {cloudError && (
                 <div role="alert" className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl text-xs text-rose-700 dark:text-rose-300">
-                  Student cloud sync failed: {cloudError}
+                  Firebase operation failed: {cloudError}
                 </div>
               )}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -577,15 +663,19 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
                 {/* 6. Email */}
                 <div>
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Student Email Address
+                    Student Email Address *
                   </label>
                   <input
                     type="email"
+                    required
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                     placeholder="student@example.com"
                     className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-indigo-500"
                   />
+                  <p className="mt-1 text-[10px] text-slate-500">
+                    Required to create and link the student's Firebase login.
+                  </p>
                 </div>
 
                 {/* 7. Student Contact Phone */}
@@ -653,10 +743,19 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
                     Studying Class / Standard *
                   </label>
                   <select
+                    required
                     value={formData.studyingClass}
-                    onChange={(e) => setFormData({ ...formData, studyingClass: e.target.value })}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        studyingClass: e.target.value,
+                        groupSpecialization: '',
+                        enrolledSubjects: [],
+                      })
+                    }
                     className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-indigo-500 font-semibold"
                   >
+                    <option value="">Select class...</option>
                     {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((num) => (
                       <option key={num} value={`Class ${num}`}>
                         Class {num}
@@ -671,8 +770,16 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
                     Board / Curriculum Syllabus *
                   </label>
                   <select
+                    required
                     value={formData.boardSyllabus || 'CBSE'}
-                    onChange={(e) => setFormData({ ...formData, boardSyllabus: e.target.value as any })}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        boardSyllabus: e.target.value as StudentProfile['boardSyllabus'],
+                        groupSpecialization: '',
+                        enrolledSubjects: [],
+                      })
+                    }
                     className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-indigo-500 font-medium"
                   >
                     <option value="CBSE">CBSE (Central Board)</option>
@@ -682,57 +789,67 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
                   </select>
                 </div>
 
-                {/* 11c. Group Specialization (Shown for Class 11 & Class 12) */}
-                {(formData.studyingClass === 'Class 11' || formData.studyingClass === 'Class 12') && (
+                {/* Higher-secondary subject groups vary by board */}
+                {isHigherSecondary && (
                   <div className="sm:col-span-2 bg-indigo-50/50 dark:bg-indigo-950/30 p-3 rounded-xl border border-indigo-100 dark:border-indigo-900">
                     <label className="block font-bold text-indigo-900 dark:text-indigo-200 mb-1">
-                      Higher Secondary Group Stream *
+                      Higher Secondary Group / Stream *
                     </label>
                     <select
+                      required
                       value={formData.groupSpecialization || ''}
-                      onChange={(e) => setFormData({ ...formData, groupSpecialization: e.target.value })}
+                      onChange={(e) => {
+                        const nextGroup = e.target.value;
+                        const nextOptions = getStudentSubjectOptions(
+                          formData.studyingClass,
+                          formData.boardSyllabus,
+                          nextGroup,
+                          subjects
+                        );
+                        const selectedLanguage = subjectOptions.find(
+                          (option) =>
+                            (option.name === 'Tamil' ||
+                              option.name.startsWith('Other permitted Part I language')) &&
+                            (formData.enrolledSubjects.includes(option.value) ||
+                              formData.enrolledSubjects.includes(option.name))
+                        );
+                        const requiredSubjects = nextOptions
+                          .filter((option) => option.required)
+                          .map((option) => option.value);
+                        setFormData({
+                          ...formData,
+                          groupSpecialization: nextGroup,
+                          enrolledSubjects: selectedLanguage
+                            ? [...requiredSubjects, selectedLanguage.value]
+                            : requiredSubjects,
+                        });
+                      }}
                       className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-800 rounded-xl focus:ring-2 focus:ring-indigo-500 font-medium text-xs"
                     >
                       <option value="">Select Group Specialization...</option>
-                      <option value="Bio-Maths (Physics, Chemistry, Biology, Mathematics)">
-                        Bio-Maths (Physics, Chemistry, Biology, Mathematics)
-                      </option>
-                      <option value="Computer-Maths (Physics, Chemistry, Computer Science, Mathematics)">
-                        Computer-Maths (Physics, Chemistry, Computer Science, Mathematics)
-                      </option>
-                      <option value="Pure Science (Physics, Chemistry, Botany, Zoology)">
-                        Pure Science (Physics, Chemistry, Botany, Zoology)
-                      </option>
-                      <option value="Commerce with Business Maths (Commerce, Accountancy, Economics, Business Maths)">
-                        Commerce with Business Maths
-                      </option>
-                      <option value="Commerce with Computer Applications (Commerce, Accountancy, Economics, Computer Apps)">
-                        Commerce with Computer Applications
-                      </option>
-                      <option value="Arts / Humanities (History, Economics, Political Science, Geography)">
-                        Arts / Humanities
-                      </option>
+                      {formData.groupSpecialization &&
+                        !subjectGroups.some((group) => group.name === formData.groupSpecialization) && (
+                          <option value={formData.groupSpecialization}>
+                            Existing group: {formData.groupSpecialization}
+                          </option>
+                        )}
+                      {subjectGroups.map((group) => (
+                        <option key={group.name} value={group.name}>
+                          {group.category}: {group.name}
+                        </option>
+                      ))}
                     </select>
+                    <p className="mt-1.5 text-[10px] text-indigo-800/80 dark:text-indigo-200/80">
+                      {formData.boardSyllabus === 'ICSE'
+                        ? 'The supplied guide does not define ISC subject combinations. These are general options; confirm the exact offerings with the school.'
+                        : formData.boardSyllabus === 'Matriculation'
+                          ? 'These options follow Tamil Nadu State Board categories as a guide. Confirm the Matriculation school offerings before admission.'
+                          : 'Subject combinations and electives depend on the school. Confirm the offered group with the school before admission.'}
+                    </p>
                   </div>
                 )}
 
-                {/* 12. Batch */}
-                <div>
-                  <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
-                    Tuition Batch *
-                  </label>
-                  <select
-                    value={formData.tuitionBatch}
-                    onChange={(e) => setFormData({ ...formData, tuitionBatch: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-indigo-500"
-                  >
-                    <option value="Morning Batch A (6:00 AM - 7:30 AM)">Morning Batch A (6:00 AM - 7:30 AM)</option>
-                    <option value="Evening Batch B (5:30 PM - 7:30 PM)">Evening Batch B (5:30 PM - 7:30 PM)</option>
-                    <option value="Weekend Intensive Batch">Weekend Intensive Batch</option>
-                  </select>
-                </div>
-
-                {/* 13. Academic Year */}
+                {/* Academic Year */}
                 <div>
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Academic Year *
@@ -747,7 +864,7 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
                   />
                 </div>
 
-                {/* 14. Admission Date */}
+                {/* Admission Date */}
                 <div>
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Admission Date *
@@ -761,23 +878,49 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
                   />
                 </div>
 
-                {/* 15. Enrolled Subjects Selection */}
+                {/* Subject selection is available without Firestore subject documents */}
                 <div className="sm:col-span-2">
                   <label className="block font-medium text-slate-700 dark:text-slate-300 mb-1">
                     Enrolled Subjects *
                   </label>
-                  <div className="flex flex-wrap gap-2 p-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl">
-                    {subjects.map((sub) => {
-                      const isEnrolled = formData.enrolledSubjects.includes(sub.id);
+                  <p className="mb-2 text-[10px] text-slate-500 dark:text-slate-400">
+                    Options are based on the selected class and board. Actual subjects and electives may vary by school.
+                    {isTamilNaduHse && ' For Tamil Nadu HSE, choose one Part I language; English and the selected group subjects are required.'}
+                  </p>
+                  <div className="flex flex-wrap gap-2 p-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl min-h-12">
+                    {subjectOptions.map((option) => {
+                      const isEnrolled =
+                        formData.enrolledSubjects.includes(option.value) ||
+                        formData.enrolledSubjects.includes(option.name);
                       return (
                         <button
-                          key={sub.id}
+                          key={option.value}
                           type="button"
+                          aria-pressed={isEnrolled}
+                          disabled={option.required && isEnrolled}
                           onClick={() => {
-                            const newSubs = isEnrolled
-                              ? formData.enrolledSubjects.filter((id) => id !== sub.id)
-                              : [...formData.enrolledSubjects, sub.id];
-                            setFormData({ ...formData, enrolledSubjects: newSubs });
+                            const isPartOneLanguage =
+                              option.name === 'Tamil' ||
+                              option.name.startsWith('Other permitted Part I language');
+                            const languageValues = subjectOptions
+                              .filter(
+                                (item) =>
+                                  item.name === 'Tamil' ||
+                                  item.name.startsWith('Other permitted Part I language')
+                              )
+                              .flatMap((item) => [item.value, item.name]);
+                            const currentSubjects = isPartOneLanguage
+                              ? formData.enrolledSubjects.filter(
+                                  (selected) => !languageValues.includes(selected)
+                                )
+                              : formData.enrolledSubjects.filter(
+                                  (selected) =>
+                                    selected !== option.value && selected !== option.name
+                                );
+                            const nextSubjects = isEnrolled
+                              ? currentSubjects
+                              : [...currentSubjects, option.value];
+                            setFormData({ ...formData, enrolledSubjects: nextSubjects });
                           }}
                           className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
                             isEnrolled
@@ -785,10 +928,17 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
                               : 'bg-white dark:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-600'
                           }`}
                         >
-                          {sub.name}
+                          {option.name}{option.required ? ' *' : ''}
                         </button>
                       );
                     })}
+                    {subjectOptions.length === 0 && (
+                      <p className="px-1 py-2 text-[11px] text-slate-500">
+                        {isHigherSecondary
+                          ? 'Choose a higher-secondary group to display subjects.'
+                          : 'Select a class and curriculum to display subjects.'}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -921,10 +1071,6 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
                   <span className="text-[10px] text-slate-400 uppercase font-semibold">Admission Date</span>
                   <p className="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">{viewingProfile.admissionDate}</p>
                 </div>
-                <div className="col-span-2">
-                  <span className="text-[10px] text-slate-400 uppercase font-semibold">Tuition Batch</span>
-                  <p className="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">{viewingProfile.tuitionBatch}</p>
-                </div>
                 <div>
                   <span className="text-[10px] text-slate-400 uppercase font-semibold">Academic Year</span>
                   <p className="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">{viewingProfile.academicYear}</p>
@@ -937,7 +1083,9 @@ export const StudentManager: React.FC<StudentManagerProps> = () => {
                   <span className="text-[10px] text-slate-400 uppercase font-semibold">Enrolled Subjects</span>
                   <div className="flex flex-wrap gap-1.5 mt-1">
                     {viewingProfile.enrolledSubjects.map((subId) => {
-                      const found = subjects.find((s) => s.id === subId);
+                      const found = subjects.find(
+                        (s) => s.id === subId || s.name === subId
+                      );
                       return (
                         <span key={subId} className="px-2 py-0.5 bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-medium rounded-md border border-indigo-200 dark:border-indigo-800">
                           {found?.name || subId}

@@ -14,17 +14,15 @@ import { DataService } from './services/dataService';
 import { StudentProfile, Question } from './types';
 import { AdminDashboard } from './components/admin/AdminDashboard';
 import { StudentManager } from './components/admin/StudentManager';
-import { TeacherManager } from './components/admin/TeacherManager';
 import { AttendanceManager } from './components/admin/AttendanceManager';
 import { SubjectManager } from './components/admin/SubjectManager';
 
-// Teacher Components
-import { TeacherDashboard } from './components/teacher/TeacherDashboard';
-import { AIQuestionExtractor } from './components/teacher/AIQuestionExtractor';
-import { QuestionBankView } from './components/teacher/QuestionBankView';
-import { TestCreator } from './components/teacher/TestCreator';
-import { SubmissionEvaluator } from './components/teacher/SubmissionEvaluator';
-import { AssignmentManager } from './components/teacher/AssignmentManager';
+// Admin academic-management tools
+import { AIQuestionExtractor } from './components/admin/AIQuestionExtractor';
+import { QuestionBankView } from './components/admin/QuestionBankView';
+import { TestCreator } from './components/admin/TestCreator';
+import { SubmissionEvaluator } from './components/admin/SubmissionEvaluator';
+import { AssignmentManager } from './components/admin/AssignmentManager';
 
 // Student Components
 import { StudentDashboard } from './components/student/StudentDashboard';
@@ -109,13 +107,10 @@ const MainApp: React.FC = () => {
             <AdminDashboard
               onNavigate={handleNavigate}
               onOpenAddStudent={() => handleNavigate('students')}
-              onOpenAddTeacher={() => handleNavigate('teachers')}
             />
           );
         case 'students':
           return <StudentManager />;
-        case 'teachers':
-          return <TeacherManager />;
         case 'attendance':
           return <AttendanceManager />;
         case 'subjects':
@@ -138,45 +133,16 @@ const MainApp: React.FC = () => {
         case 'profile':
           return <AccountProfileView onOpenChangePassword={() => setIsChangePasswordOpen(true)} />;
         default:
-          return <AdminDashboard onNavigate={handleNavigate} onOpenAddStudent={() => {}} onOpenAddTeacher={() => {}} />;
-      }
-    }
-
-    // 2. TEACHER ROLE
-    if (role === 'teacher') {
-      switch (activeTab) {
-        case 'dashboard':
-          return <TeacherDashboard onNavigate={handleNavigate} />;
-        case 'attendance':
-          return <AttendanceManager />;
-        case 'students':
-          return <StudentManager />;
-        case 'subjects':
-          return <SubjectManager />;
-        case 'aiExtractor':
-          return <AIQuestionExtractor onGoToTestCreate={handleGoToTestCreate} />;
-        case 'questionBank':
-          return <QuestionBankView />;
-        case 'tests':
           return (
-            <TestCreator
-              initialQuestions={prefilledTestQuestions}
-              onFinish={() => setPrefilledTestQuestions([])}
+            <AdminDashboard
+              onNavigate={handleNavigate}
+              onOpenAddStudent={() => handleNavigate('students')}
             />
           );
-        case 'evaluate':
-        case 'results':
-          return <SubmissionEvaluator />;
-        case 'assignments':
-          return <AssignmentManager />;
-        case 'profile':
-          return <AccountProfileView onOpenChangePassword={() => setIsChangePasswordOpen(true)} />;
-        default:
-          return <TeacherDashboard onNavigate={handleNavigate} />;
       }
     }
 
-    // 3. STUDENT ROLE
+    // Student role
     switch (activeTab) {
       case 'dashboard':
         return (

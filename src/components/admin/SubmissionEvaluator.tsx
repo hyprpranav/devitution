@@ -305,7 +305,7 @@ export const SubmissionEvaluator: React.FC = () => {
                 })}
               </div>
 
-              {/* Teacher Grading & AI Feedback Form */}
+              {/* Administrator Grading & AI Feedback Form */}
               <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
                 <div className="flex items-center justify-between">
                   <h4 className="font-bold text-slate-900 dark:text-white text-xs uppercase tracking-wider">

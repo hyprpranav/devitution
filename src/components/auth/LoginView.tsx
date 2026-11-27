@@ -177,7 +177,7 @@ export const LoginView: React.FC = () => {
               Password Reset Assistance
             </h3>
             <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-              For student & staff security, password resets are administered by your tuition centre principal. Contact administration or inform in person to reset your password.
+              For student account security, password resets are administered by the tuition centre administrator. Contact administration to reset your password.
             </p>
             <div className="pt-2 flex justify-end">
               <button

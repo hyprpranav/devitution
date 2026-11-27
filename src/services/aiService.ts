@@ -317,7 +317,7 @@ ${query}
     }
   },
 
-  // 4. AI Answer Evaluation Assistant for Teachers
+  // 4. AI Answer Evaluation Assistant for administrators
   evaluateDescriptiveAnswer: async (
     question: string,
     studentAnswer: string,

@@ -197,11 +197,11 @@ export const DataService = {
       throw new Error('The permanent root administrator account cannot be deleted.');
     }
     const targetRole = target?.role;
-    if (target && (targetRole === 'student' || targetRole === 'teacher') && target.profileId) {
-      await FirebaseFunctionsService.deleteManagedAccount(targetRole, target.profileId);
+    if (target && targetRole === 'student' && target.profileId) {
+      await FirebaseFunctionsService.deleteManagedAccount(target.profileId);
       await setStorageItem(STORAGE_KEYS.USERS, list.filter((u) => u.id !== id));
     } else {
-      throw new Error('Only student and teacher Firebase accounts can be deleted here.');
+      throw new Error('Only student Firebase accounts can be deleted here.');
     }
   },
 
@@ -240,10 +240,10 @@ export const DataService = {
       list.unshift(student);
     }
     await setStorageItem(STORAGE_KEYS.STUDENTS, list);
-    await DataService.logActivity('Admin/Teacher', 'Save Student Profile', `${student.name} (${student.studentId})`);
+    await DataService.logActivity('Admin', 'Save Student Profile', `${student.name} (${student.studentId})`);
   },
   provisionStudentAccount: async (student: StudentProfile): Promise<{ created: boolean }> => {
-    const result = await FirebaseFunctionsService.provisionUserAccount('student', student);
+    const result = await FirebaseFunctionsService.provisionUserAccount(student);
     const students = DataService.getStudents();
     const next = students.some((item) => item.id === student.id)
       ? students.map((item) => item.id === student.id ? student : item)
@@ -272,63 +272,15 @@ export const DataService = {
   deleteStudent: async (id: string): Promise<void> => {
     const student = DataService.getStudentById(id);
     if (!student) throw new Error(`Student "${id}" was not found in Firebase.`);
-    await FirebaseFunctionsService.deleteManagedAccount('student', student.id);
+    await FirebaseFunctionsService.deleteManagedAccount(student.id);
     await setStorageItem(STORAGE_KEYS.STUDENTS, DataService.getStudents().filter((s) => s.id !== student.id));
     const users = DataService.getUsers().filter((u) => u.studentId !== student.studentId);
     await setStorageItem(STORAGE_KEYS.USERS, users);
     await DataService.logActivity('Admin', 'Delete Student', student.studentId);
   },
 
-  // Teachers
+  // Read-only historical teacher records retained for administrator backups.
   getTeachers: (): TeacherProfile[] => getStorageItem(STORAGE_KEYS.TEACHERS, []),
-  saveTeacher: async (teacher: TeacherProfile): Promise<void> => {
-    const list = DataService.getTeachers();
-    const idx = list.findIndex((t) => t.id === teacher.id || t.teacherId === teacher.teacherId);
-    if (idx >= 0) {
-      list[idx] = teacher;
-    } else {
-      list.push(teacher);
-    }
-    await setStorageItem(STORAGE_KEYS.TEACHERS, list);
-    await DataService.logActivity('Admin', 'Save Teacher', teacher.name);
-  },
-  provisionTeacherAccount: async (teacher: TeacherProfile): Promise<{ created: boolean }> => {
-    const result = await FirebaseFunctionsService.provisionUserAccount('teacher', teacher);
-    const teachers = DataService.getTeachers();
-    const next = teachers.some((item) => item.id === teacher.id)
-      ? teachers.map((item) => item.id === teacher.id ? teacher : item)
-      : [...teachers, teacher];
-    FirebaseDataStore.replaceCache(STORAGE_KEYS.TEACHERS, next);
-    const users = DataService.getUsers();
-    const account: User = {
-      id: result.uid,
-      profileId: teacher.id,
-      name: teacher.name,
-      email: result.email,
-      role: 'teacher',
-      teacherId: teacher.teacherId,
-      phone: teacher.phone,
-      isActive: teacher.isActive,
-      createdAt: new Date().toISOString(),
-    };
-    FirebaseDataStore.replaceCache(
-      STORAGE_KEYS.USERS,
-      users.some((item) => item.id === account.id)
-        ? users.map((item) => item.id === account.id ? account : item)
-        : [...users, account]
-    );
-    return { created: result.created };
-  },
-  deleteTeacher: async (id: string): Promise<void> => {
-    const teacher = DataService.getTeachers().find((item) => item.id === id || item.teacherId === id);
-    if (!teacher) throw new Error(`Teacher "${id}" was not found in Firebase.`);
-    await FirebaseFunctionsService.deleteManagedAccount('teacher', teacher.id);
-    await setStorageItem(STORAGE_KEYS.TEACHERS, DataService.getTeachers().filter((item) => item.id !== teacher.id));
-    const users = DataService.getUsers().filter((u) => u.teacherId !== teacher.teacherId);
-    await setStorageItem(STORAGE_KEYS.USERS, users);
-    await DataService.logActivity('Admin', 'Delete Teacher', id);
-  },
-
   // Attendance
   getAttendance: (): AttendanceRecord[] => getStorageItem(STORAGE_KEYS.ATTENDANCE, []),
   markAttendance: async (record: AttendanceRecord): Promise<void> => {
@@ -354,7 +306,7 @@ export const DataService = {
       }
     });
     await setStorageItem(STORAGE_KEYS.ATTENDANCE, list);
-    await DataService.logActivity('Teacher/Admin', 'Bulk Attendance Saved', `${records.length} students marked`);
+    await DataService.logActivity('Admin', 'Bulk Attendance Saved', `${records.length} students marked`);
   },
 
   // Subjects & Materials
@@ -368,7 +320,7 @@ export const DataService = {
       list.push(subject);
     }
     await setStorageItem(STORAGE_KEYS.SUBJECTS, list);
-    await DataService.logActivity('Admin/Teacher', 'Save Subject', subject.name);
+    await DataService.logActivity('Admin', 'Save Subject', subject.name);
   },
   deleteSubject: async (id: string): Promise<void> => {
     const list = DataService.getSubjects().filter((s) => s.id !== id);
@@ -391,7 +343,7 @@ export const DataService = {
     if (idx >= 0) list[idx] = mat;
     else list.unshift(mat);
     await setStorageItem(STORAGE_KEYS.MATERIALS, list);
-    await DataService.logActivity('Teacher', 'Upload Material', mat.title);
+    await DataService.logActivity('Admin', 'Upload Material', mat.title);
   },
   getUploadedDocuments: (): UploadedDocument[] =>
     getStorageItem(STORAGE_KEYS.UPLOADED_DOCUMENTS, []),
@@ -435,7 +387,7 @@ export const DataService = {
     if (idx >= 0) list[idx] = test;
     else list.unshift(test);
     await setStorageItem(STORAGE_KEYS.TESTS, list);
-    await DataService.logActivity('Teacher', 'Save Test', test.title);
+    await DataService.logActivity('Admin', 'Save Test', test.title);
   },
   deleteTest: async (id: string): Promise<void> => {
     const list = DataService.getTests().filter((t) => t.id !== id);
@@ -450,7 +402,7 @@ export const DataService = {
       currentUser?.role === 'student' &&
       list.some((item) => item.testId === sub.testId && item.studentId === sub.studentId)
     ) {
-      throw new Error('A submission for this test has already been saved. Contact your teacher if you need help.');
+      throw new Error('A submission for this test has already been saved. Contact the administrator if you need help.');
     }
     const idx = list.findIndex((s) => s.id === sub.id || (s.testId === sub.testId && s.studentId === sub.studentId));
     if (idx >= 0) list[idx] = sub;
@@ -466,7 +418,7 @@ export const DataService = {
     if (idx >= 0) list[idx] = asg;
     else list.unshift(asg);
     await setStorageItem(STORAGE_KEYS.ASSIGNMENTS, list);
-    await DataService.logActivity('Teacher', 'Create Assignment', asg.title);
+    await DataService.logActivity('Admin', 'Create Assignment', asg.title);
   },
   deleteAssignment: async (id: string): Promise<void> => {
     const list = DataService.getAssignments().filter((a) => a.id !== id);
@@ -551,7 +503,6 @@ export const DataService = {
     });
 
     let updatedStudent: StudentProfile | undefined;
-    let updatedTeacher: TeacherProfile | undefined;
     if (user.role === 'student') {
       const student = DataService.getStudents().find(
         (record) => record.id === user.profileId || record.studentId === user.studentId
@@ -576,17 +527,6 @@ export const DataService = {
         schoolName: updatedStudent.schoolName,
         additionalInfo: updatedStudent.additionalInfo ?? '',
       });
-    } else if (user.role === 'teacher') {
-      const teacher = DataService.getTeachers().find(
-        (record) => record.id === user.profileId || record.teacherId === user.teacherId
-      );
-      if (!teacher) throw new Error('Your Firebase teacher profile is not linked to this account.');
-      updatedTeacher = { ...teacher, name, phone, photo: updates.photoUrl };
-      batch.update(doc(db, 'teachers', teacher.id), {
-        name: updatedTeacher.name,
-        phone: updatedTeacher.phone,
-        photo: updatedTeacher.photo,
-      });
     }
 
     await batch.commit();
@@ -604,13 +544,6 @@ export const DataService = {
       FirebaseDataStore.replaceCache(
         STORAGE_KEYS.STUDENTS,
         DataService.getStudents().map((record) => record.id === studentToCache.id ? studentToCache : record)
-      );
-    }
-    if (updatedTeacher) {
-      const teacherToCache = updatedTeacher;
-      FirebaseDataStore.replaceCache(
-        STORAGE_KEYS.TEACHERS,
-        DataService.getTeachers().map((record) => record.id === teacherToCache.id ? teacherToCache : record)
       );
     }
   },
@@ -656,7 +589,7 @@ export const DataService = {
   markAttendanceViaQR: async (
     studentId: string,
     status: AttendanceStatus = 'present',
-    markedBy: string = 'Staff (QR Scanner)',
+    markedBy: string = 'Admin (QR Scanner)',
     remarks: string = 'Verified & Scanned via Student QR Badge'
   ): Promise<{ success: boolean; message: string; record?: AttendanceRecord; student?: StudentProfile }> => {
     const student = DataService.getStudentById(studentId);

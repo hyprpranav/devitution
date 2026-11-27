@@ -43,7 +43,7 @@ export const StudentPerformance: React.FC = () => {
     : 0;
 
   if (!student) {
-    return <p role="alert" className="p-4 rounded-xl bg-amber-50 text-amber-800">Your Firebase student profile is not linked to this account. Contact staff.</p>;
+    return <p role="alert" className="p-4 rounded-xl bg-amber-50 text-amber-800">Your Firebase student profile is not linked to this account. Contact the administrator.</p>;
   }
 
   return (
@@ -124,7 +124,7 @@ export const StudentPerformance: React.FC = () => {
                   <th className="py-3 px-4">Submitted Date</th>
                   <th className="py-3 px-4">Score Awarded</th>
                   <th className="py-3 px-4">Percentage</th>
-                  <th className="py-3 px-4">Teacher Evaluation Remarks</th>
+                  <th className="py-3 px-4">Administrator Evaluation Remarks</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
@@ -145,7 +145,7 @@ export const StudentPerformance: React.FC = () => {
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-slate-500 dark:text-slate-400 italic">
-                        {sub.teacherFeedback || 'Verified by Instructor.'}
+                        {sub.teacherFeedback || 'Verified by Administrator.'}
                       </td>
                     </tr>
                   ))

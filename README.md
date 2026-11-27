@@ -28,13 +28,13 @@ Devitution is a React, TypeScript, and Vite application. Firebase Authentication
    Select the correct Firebase project with the Firebase CLI before deployment. Cloud Functions deployment may require a billing-enabled Firebase plan.
 5. To use a different Firebase project, provide its web-app values through `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, and `VITE_FIREBASE_APP_ID`.
 
-The authenticated app loads the user's permitted Firestore collections. Create, update, and delete operations report errors instead of claiming success when Firebase rejects a write. Student/staff profile and account provisioning flows use Firebase Authentication and callable Functions.
+The authenticated app has administrator and student roles. Administrators manage admissions and academic records; students access their own learning portal. Create, update, and delete operations report errors instead of claiming success when Firebase rejects a write. Student account provisioning uses Firebase Authentication and callable Functions. Student Management requires an email to create and link a Firebase login. Its subject choices are available from the selected class and board even when the Firestore `subjects` collection is empty; higher-secondary combinations and electives should be confirmed with the student's school. Historical teacher profiles remain read-only and available to administrators in database backups; existing teacher records and accounts are not automatically deleted.
 
 ## Cloudinary uploads
 
 Create an unsigned upload preset in Cloudinary and configure `VITE_CLOUDINARY_CLOUD_NAME` and `VITE_CLOUDINARY_UPLOAD_PRESET` in the deployment environment. Restrict the preset to the expected file types, sizes, and upload folders. Never put a Cloudinary API secret in frontend environment variables. Uploads fail visibly if Cloudinary is missing or rejects a file; successful Cloudinary URLs and file metadata are recorded in Firestore.
 
-Admins, teachers, and students can update their profile details from **My Profile**. Profile photos upload to Cloudinary and their URLs are saved in Firestore. Student self-edits are limited to personal details; student IDs, classes, subjects, and batches remain staff-managed. Email changes require verification through Firebase Authentication. Deploy the updated `firestore.rules` before using profile editing.
+Administrators and students can update their profile details from **My Profile**. Profile photos upload to Cloudinary and their URLs are saved in Firestore. Student self-edits are limited to personal details; student IDs, classes, and subjects remain administrator-managed. Tuition batch is no longer collected in Student Management; the existing data field remains for compatibility with attendance and reporting records. Email changes require verification through Firebase Authentication. Deploy the updated Firestore rules and Cloud Functions to enforce these role restrictions in production.
 
 ## Validation
 

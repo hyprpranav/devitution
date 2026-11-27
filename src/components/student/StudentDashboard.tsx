@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { DataService } from '../../services/dataService';
 import { ActiveTab } from '../layout/Sidebar';
+import { getEnrolledSubjectRecords } from '../../data/studentSubjectCatalog';
 import {
   BookOpen,
   CalendarCheck,
@@ -32,9 +33,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
     (s) => s.studentId === user?.studentId || s.email === user?.email
   );
 
-  const subjects = DataService.getSubjects().filter((sub) =>
-    student?.enrolledSubjects?.includes(sub.id)
-  );
+  const subjects = getEnrolledSubjectRecords(student, DataService.getSubjects());
 
   const attendanceRecords = DataService.getAttendance().filter(
     (a) => a.studentId === student?.studentId
@@ -58,7 +57,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   );
 
   if (!student) {
-    return <p role="alert" className="p-4 rounded-xl bg-amber-50 text-amber-800">Your Firebase student profile is not linked to this account. Contact staff.</p>;
+    return <p role="alert" className="p-4 rounded-xl bg-amber-50 text-amber-800">Your Firebase student profile is not linked to this account. Contact the administrator.</p>;
   }
 
   return (

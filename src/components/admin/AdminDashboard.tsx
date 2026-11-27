@@ -5,7 +5,6 @@ import { ActiveTab } from '../layout/Sidebar';
 import { RegistrationRequest } from '../../types';
 import {
   Users,
-  UserCheck,
   CalendarCheck,
   FileSpreadsheet,
   BookOpen,
@@ -35,22 +34,22 @@ import {
 interface AdminDashboardProps {
   onNavigate: (tab: ActiveTab) => void;
   onOpenAddStudent: () => void;
-  onOpenAddTeacher: () => void;
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onNavigate,
   onOpenAddStudent,
-  onOpenAddTeacher,
 }) => {
   const { t, language } = useLanguage();
 
-  const [requests, setRequests] = useState<RegistrationRequest[]>(() => DataService.getRegistrationRequests());
+  const [requests, setRequests] = useState<RegistrationRequest[]>(() =>
+    DataService.getRegistrationRequests().filter((request) => request.type === 'student')
+  );
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [approvalError, setApprovalError] = useState<string | null>(null);
   const [approvingRequestId, setApprovingRequestId] = useState<string | null>(null);
 
-  const pendingRequests = requests.filter((r) => r.status === 'pending');
+  const pendingRequests = requests.filter((r) => r.type === 'student' && r.status === 'pending');
 
   const handleApproveRequest = async (id: string) => {
     setApprovingRequestId(id);
@@ -59,7 +58,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       const res = await DataService.approveRegistrationRequest(id);
       if (res.success) {
         setActionNotice(res.message);
-        setRequests(DataService.getRegistrationRequests());
+        setRequests(DataService.getRegistrationRequests().filter((request) => request.type === 'student'));
         setTimeout(() => setActionNotice(null), 5000);
       } else {
         setApprovalError(res.message);
@@ -76,11 +75,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const handleRejectRequest = async (id: string) => {
-    if (window.confirm('Reject this admission/staff registration request?')) {
+    if (window.confirm('Reject this student admission request?')) {
       setApprovalError(null);
       try {
         await DataService.rejectRegistrationRequest(id);
-        setRequests(DataService.getRegistrationRequests());
+        setRequests(DataService.getRegistrationRequests().filter((request) => request.type === 'student'));
         setActionNotice('Registration request has been rejected.');
         setTimeout(() => setActionNotice(null), 4000);
       } catch (error) {
@@ -162,7 +161,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const students = DataService.getStudents();
-  const teachers = DataService.getTeachers();
   const attendance = DataService.getAttendance();
   const tests = DataService.getTests();
   const subjects = DataService.getSubjects();
@@ -190,14 +188,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       tab: 'students' as ActiveTab,
     },
     {
-      title: t('totalTeachers'),
-      value: teachers.length,
-      subtitle: 'Faculty & Subject Mentors',
-      icon: UserCheck,
-      color: 'from-emerald-600 to-teal-600',
-      tab: 'teachers' as ActiveTab,
-    },
-    {
       title: t('attendanceRate'),
       value: `${attendanceRate}%`,
       subtitle: `${presentCount} Present • ${lateCount} Late • ${absentCount} Absent`,
@@ -219,7 +209,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       subtitle: `${submissions.length} Total Submissions`,
       icon: ClipboardCheck,
       color: 'from-rose-600 to-pink-600',
-      tab: 'evaluate' as ActiveTab,
+      tab: 'results' as ActiveTab,
     },
     {
       title: t('subjects'),
@@ -245,8 +235,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </h1>
           <p className="text-xs text-indigo-200/90 max-w-xl">
             {language === 'ta'
-              ? 'மையத்தின் மாணவர்கள், ஆசிரியர்கள், தினசரி வருகை மற்றும் தேர்வுகள் அனைத்தையும் ஒரே பார்வையில் கண்காணிக்கலாம்.'
-              : 'Monitor academy students, faculty attendance, question papers, assessments, and academic performance in one unified system.'}
+              ? 'மாணவர்கள், தினசரி வருகை, வினாத்தாள்கள் மற்றும் கல்வி முன்னேற்றத்தை ஒரே இடத்தில் கண்காணிக்கலாம்.'
+              : 'Manage students, attendance, question papers, assessments, and academic performance in one unified system.'}
           </p>
         </div>
 
@@ -258,13 +248,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           >
             <UserPlus className="w-4 h-4 text-indigo-600" />
             <span>{t('addStudent')}</span>
-          </button>
-          <button
-            onClick={onOpenAddTeacher}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-indigo-700/80 hover:bg-indigo-700 text-white border border-indigo-500/40 rounded-xl transition-all shadow-md"
-          >
-            <PlusCircle className="w-4 h-4" />
-            <span>{t('addTeacher')}</span>
           </button>
           <button
             onClick={() => onNavigate('attendance')}
@@ -327,7 +310,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
-      {/* 2. ADMISSION & STAFF REGISTRATION APPROVAL QUEUE */}
+      {/* 2. STUDENT ADMISSION APPROVAL QUEUE */}
       <div className="p-6 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2.5">
@@ -337,7 +320,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="font-bold text-slate-900 dark:text-white text-sm">
-                  {language === 'ta' ? 'மாணவர் மற்றும் ஆசிரியர் சேர்க்கை கோரிக்கைகள்' : 'Admission & Faculty Approval Queue'}
+                  {language === 'ta' ? 'மாணவர் சேர்க்கை கோரிக்கைகள்' : 'Student Admission Requests'}
                 </h3>
                 {pendingRequests.length > 0 && (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white animate-pulse">
@@ -346,7 +329,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 )}
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Self-service requests submitted by students &amp; teachers via the landing page waiting for your approval.
+                Student applications submitted through the landing page, waiting for administrator review.
               </p>
             </div>
           </div>
@@ -358,13 +341,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             >
               <PlusCircle className="w-3.5 h-3.5" />
               <span>Direct Add Student</span>
-            </button>
-            <button
-              onClick={onOpenAddTeacher}
-              className="flex items-center gap-1 px-3 py-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 text-xs font-semibold rounded-xl transition-colors"
-            >
-              <PlusCircle className="w-3.5 h-3.5" />
-              <span>Direct Add Staff</span>
             </button>
           </div>
         </div>
@@ -394,13 +370,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         {req.name}
                       </span>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                          req.type === 'student'
-                            ? 'bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300'
-                            : 'bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300'
-                        }`}
+                        className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300"
                       >
-                        {req.type === 'student' ? req.studyingClass || 'Student' : 'Staff Applicant'}
+                        {req.studyingClass || 'Student'}
                       </span>
                     </div>
 
@@ -409,7 +381,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       {req.parentName && <span>Parent: {req.parentName}</span>}
                       {req.phone && <span>Phone: {req.phone}</span>}
                       {req.email && <span>Email: {req.email}</span>}
-                      {req.qualifications && <span>Specialization: {req.qualifications}</span>}
                       <span>Requested: {new Date(req.requestedAt).toLocaleDateString()}</span>
                     </div>
                   </div>
@@ -443,7 +414,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               No pending admission requests at this time
             </p>
             <p className="text-[11px]">
-              When students or prospective staff apply on the landing page, their requests will appear here for one-click approval.
+              New student applications will appear here for review and approval.
             </p>
           </div>
         )}
@@ -629,7 +600,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <span>Full Database Backup</span>
               </div>
               <p className="text-slate-500 dark:text-slate-400 text-[11px] leading-relaxed">
-                Complete JSON archive of all academy data including students, staff, attendance, questions, tests, and logs.
+                Complete JSON archive including students, attendance, academic records, and preserved historical teacher records.
               </p>
             </div>
             <button

@@ -109,7 +109,7 @@ export const TestCreator: React.FC<TestCreatorProps> = ({
 
   const handleSaveTest = async (isPublish: boolean) => {
     if (!title.trim() || !selectedSubject || !user) {
-      alert('Enter a test title, choose a Firebase subject, and sign in as staff.');
+      alert('Enter a test title, choose a Firebase subject, and sign in as an administrator.');
       return;
     }
     if (questions.length === 0) {

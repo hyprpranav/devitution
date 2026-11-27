@@ -34,7 +34,7 @@ export const StudentAITutor: React.FC = () => {
     const q = queryText || inputQuery;
     if (!q.trim() || loading) return;
     if (!student) {
-      setError('Your Firebase student profile could not be found. Contact staff before using the tutor.');
+      setError('Your Firebase student profile could not be found. Contact the administrator before using the tutor.');
       return;
     }
 

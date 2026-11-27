@@ -95,7 +95,7 @@ export const StudentProfileEditor: React.FC<StudentProfileEditorProps> = ({ stud
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               {language === 'ta'
                 ? 'படிப்பு மற்றும் சேர்க்கை அடையாள விவரங்களை பணியாளர்கள் நிர்வகிக்கிறார்கள்.'
-                : 'Class, student ID, batch, and enrolled subjects remain staff-managed.'}
+                : 'Class, student ID, batch, and enrolled subjects remain administrator-managed.'}
             </p>
           </div>
           <button type="button" onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Close profile editor">

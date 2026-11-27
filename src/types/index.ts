@@ -1,4 +1,4 @@
-export type UserRole = 'admin' | 'teacher' | 'student';
+export type UserRole = 'admin' | 'student';
 
 export interface User {
   id: string;
@@ -13,7 +13,7 @@ export interface User {
   mustChangePassword?: boolean;
   profileId?: string; // Firestore profile document linked to this account
   studentId?: string; // Linked student record if role === 'student'
-  teacherId?: string; // Linked teacher record if role === 'teacher'
+  teacherId?: string; // Legacy link retained for historical teacher accounts
   createdAt: string;
 }
 
@@ -70,7 +70,7 @@ export interface AttendanceRecord {
   arrivalTime: string;
   departureTime?: string;
   remarks?: string;
-  markedBy: string; // Teacher or Admin name
+  markedBy: string; // Administrator name
   markedAt: string;
 }
 

@@ -36,12 +36,11 @@ export const StudentQRVerificationModal: React.FC<StudentQRVerificationModalProp
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Check if current user is Staff / Admin authorized to mark attendance
-  const isAuthorizedStaff = user && (role === 'admin' || role === 'teacher');
+  const isAuthorizedAdmin = user && role === 'admin';
 
   const handleMarkAttendance = async (status: AttendanceStatus) => {
     setIsSubmitting(true);
-    const markedBy = user ? `${user.name} (${user.role === 'admin' ? 'Admin' : 'Teacher'})` : 'Faculty Mentor';
+    const markedBy = user ? `${user.name} (Admin)` : 'Admin (QR Scanner)';
     try {
       const res = await DataService.markAttendanceViaQR(student.studentId, status, markedBy);
       setStatusMessage(res.message);
@@ -66,7 +65,7 @@ export const StudentQRVerificationModal: React.FC<StudentQRVerificationModalProp
             <ShieldCheck className="w-6 h-6 text-emerald-300" />
             <div>
               <h3 className="font-bold text-sm tracking-wide uppercase">
-                {isAuthorizedStaff ? 'Staff QR Attendance Terminal' : 'Official Student Verification Badge'}
+                {isAuthorizedAdmin ? 'Admin QR Attendance Terminal' : 'Official Student Verification Badge'}
               </h3>
               <p className="text-[11px] text-indigo-100">{settings.centreName}</p>
             </div>
@@ -150,11 +149,11 @@ export const StudentQRVerificationModal: React.FC<StudentQRVerificationModalProp
           </div>
 
           {/* Dual-Use Conditional Action Buttons */}
-          {isAuthorizedStaff ? (
-            /* ADMIN / TEACHER LOGGED IN: Action buttons to mark attendance or view profile */
+          {isAuthorizedAdmin ? (
+            /* Admin-only attendance actions */
             <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
               <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider text-center">
-                Staff Quick Actions for Today
+                Admin Quick Actions for Today
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <button

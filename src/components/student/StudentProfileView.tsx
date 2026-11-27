@@ -29,7 +29,7 @@ export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
   const [isEditOpen, setIsEditOpen] = useState(false);
 
   if (!student) {
-    return <p role="alert" className="p-4 rounded-xl bg-amber-50 text-amber-800">Your Firebase student profile is not linked to this account. Contact staff.</p>;
+    return <p role="alert" className="p-4 rounded-xl bg-amber-50 text-amber-800">Your Firebase student profile is not linked to this account. Contact the administrator.</p>;
   }
 
   return (

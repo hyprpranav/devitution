@@ -44,7 +44,6 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const roleConfig: Record<UserRole, { labelEn: string; labelTa: string }> = {
     admin: { labelEn: 'Admin', labelTa: 'நிர்வாகி' },
-    teacher: { labelEn: 'Teacher', labelTa: 'ஆசிரியர்' },
     student: { labelEn: 'Student', labelTa: 'மாணவர்' },
   };
 
