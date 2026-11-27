@@ -38,4 +38,4 @@ Create an unsigned upload preset in Cloudinary and configure `VITE_CLOUDINARY_CL
 
 Run the frontend production build with `npm run build` and the Functions TypeScript build with `npm --prefix functions run build`. A successful local build does not verify the remote Firebase rules, Functions, App Check, Cloudinary account, or persisted records; validate those against the configured Firebase project before production use.
 
-Existing records that were saved only in a previous browser-local version are not automatically imported. They must be reviewed and migrated to Firestore before removing that old browser data.
+On the first administrator sign-in, legacy Centre Settings and Cloudinary configuration from the previous browser-local version are copied to Firestore without replacing values already stored there. Those legacy settings are removed from browser storage only after the Firestore write succeeds. Other legacy application records are not automatically imported; review and migrate them before clearing old browser data.

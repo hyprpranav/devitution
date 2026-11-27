@@ -154,7 +154,7 @@ export const FirebaseDataStore = {
   save: async (key: string, value: unknown): Promise<void> => {
     requireFirebaseUser();
     if (key === 'devitution_settings') {
-      await setDoc(doc(db, 'settings', 'centre'), stripUndefined(value) as DocumentData);
+      await setDoc(doc(db, 'settings', 'centre'), stripUndefined(value) as DocumentData, { merge: true });
       memory.set(key, value);
       return;
     }

@@ -71,6 +71,68 @@ const getStorageItem = <T>(key: string, fallback: T): T =>
 const setStorageItem = <T>(key: string, data: T): Promise<void> =>
   FirebaseDataStore.save(key, data);
 
+const LEGACY_CENTRE_SETTING_FIELDS = [
+  'centreName',
+  'centreTagline',
+  'phone',
+  'email',
+  'address',
+  'academicYear',
+  'logoUrl',
+  'primaryColor',
+  'cloudinaryCloudName',
+  'cloudinaryUploadPreset',
+] as const;
+
+const parseLegacySettings = (key: string): Record<string, unknown> | undefined => {
+  const raw = window.localStorage.getItem(key);
+  if (!raw) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error(`Saved settings "${key}" could not be read. They were left untouched; contact support before clearing browser data.`);
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(`Saved settings "${key}" have an invalid format and were left untouched.`);
+  }
+  return parsed as Record<string, unknown>;
+};
+
+const migrateLegacyCentreSettings = async (): Promise<void> => {
+  if (typeof window === 'undefined') return;
+
+  const settingsKey = 'devitution_settings';
+  const cloudinaryKey = 'devitution_cloudinary_config';
+  const legacySettings = parseLegacySettings(settingsKey);
+  const legacyCloudinary = parseLegacySettings(cloudinaryKey);
+  if (!legacySettings && !legacyCloudinary) return;
+
+  const currentSettings = FirebaseDataStore.get<Record<string, unknown>>(STORAGE_KEYS.SETTINGS, {});
+  const patch: Record<string, unknown> = {};
+
+  LEGACY_CENTRE_SETTING_FIELDS.forEach((field) => {
+    const source = field === 'cloudinaryCloudName' || field === 'cloudinaryUploadPreset'
+      ? legacyCloudinary?.[field === 'cloudinaryCloudName' ? 'cloudName' : 'uploadPreset']
+        ?? legacySettings?.[field]
+      : legacySettings?.[field];
+    if (typeof source !== 'string') return;
+
+    const currentValue = currentSettings[field];
+    const isCloudinaryField = field === 'cloudinaryCloudName' || field === 'cloudinaryUploadPreset';
+    if (!(field in currentSettings) || (isCloudinaryField && currentValue === '')) {
+      patch[field] = source;
+    }
+  });
+
+  if (Object.keys(patch).length > 0) {
+    await FirebaseDataStore.save(STORAGE_KEYS.SETTINGS, { ...currentSettings, ...patch });
+  }
+
+  window.localStorage.removeItem(settingsKey);
+  window.localStorage.removeItem(cloudinaryKey);
+};
+
 export const PERMANENT_ROOT_ADMIN: User = {
   id: 'usr-admin-root',
   name: 'Nirmala Devi G',
@@ -86,6 +148,7 @@ export const PERMANENT_ROOT_ADMIN: User = {
 export const DataService = {
   initializeFromFirebase: async (role: User['role'], uid: string, studentId?: string) => {
     await FirebaseDataStore.loadForUser(role, uid, studentId);
+    if (role === 'admin') await migrateLegacyCentreSettings();
     const settings = DataService.getSettings();
     const configuredCloudinary = CloudinaryService.getConfig();
     CloudinaryService.saveConfig({
