@@ -446,7 +446,7 @@ export const DataService = {
       actor,
       action,
       target,
-      details,
+      ...(details !== undefined ? { details } : {}),
       timestamp: new Date().toLocaleString(),
     };
     logs.unshift(entry);
@@ -456,7 +456,10 @@ export const DataService = {
   },
 
   // Settings
-  getSettings: (): CentreSettings => getStorageItem(STORAGE_KEYS.SETTINGS, DEFAULT_SETTINGS),
+  getSettings: (): CentreSettings => ({
+    ...DEFAULT_SETTINGS,
+    ...(getStorageItem<Partial<CentreSettings> | undefined>(STORAGE_KEYS.SETTINGS, DEFAULT_SETTINGS) || {}),
+  }),
   saveSettings: async (settings: CentreSettings): Promise<void> => {
     await setStorageItem(STORAGE_KEYS.SETTINGS, settings);
     CloudinaryService.saveConfig({

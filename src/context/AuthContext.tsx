@@ -136,10 +136,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }), []);
 
   const login = async (identifier: string, password = ''): Promise<{ success: boolean; message?: string }> => {
-    const email = identifier.trim().toLowerCase();
-    if (!email.includes('@')) {
-      return { success: false, message: 'Sign in using the email address linked to your Firebase account.' };
-    }
+    const normalizedIdentifier = identifier.trim().toLowerCase();
+    const email = normalizedIdentifier.includes('@')
+      ? normalizedIdentifier
+      : normalizedIdentifier === PERMANENT_ROOT_ADMIN.username?.toLowerCase()
+        ? PERMANENT_ROOT_ADMIN.email.toLowerCase()
+        : '';
+    if (!email) return { success: false, message: 'Sign in using the email linked to your Firebase account.' };
     if (!password) return { success: false, message: 'Enter your password.' };
 
     try {

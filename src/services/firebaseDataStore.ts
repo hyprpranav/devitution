@@ -147,7 +147,7 @@ export const FirebaseDataStore = {
     }
 
     const settings = await getDoc(doc(db, 'settings', 'centre'));
-    cacheCollection('devitution_settings', settings.exists() ? settings.data() : undefined);
+    cacheCollection('devitution_settings', settings.exists() ? settings.data() : {});
     await Promise.all(loads);
   },
 
