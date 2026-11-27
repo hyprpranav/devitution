@@ -50,7 +50,7 @@ export const CloudinaryService = {
     const config = CloudinaryService.getConfig();
 
     if (!config.cloudName || !config.uploadPreset) {
-      throw new Error('Cloudinary is not configured. Add a cloud name and unsigned upload preset in Centre Settings.');
+      throw new Error('Cloudinary is not configured. Set the cloud name and unsigned upload preset in the deployment environment.');
     }
 
     try {

@@ -4,17 +4,11 @@ import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { StudentIDCard } from '../common/StudentIDCard';
 import {
-  User,
   IdCard,
   KeyRound,
-  School,
-  Calendar,
-  Phone,
-  Mail,
-  MapPin,
-  BookOpen,
-  Award,
+  Pencil,
 } from 'lucide-react';
+import { StudentProfileEditor } from './StudentProfileEditor';
 
 interface StudentProfileViewProps {
   onOpenChangePassword: () => void;
@@ -32,6 +26,7 @@ export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
 
   const subjects = DataService.getSubjects();
   const [showIdCard, setShowIdCard] = useState(false);
+  const [isEditOpen, setIsEditOpen] = useState(false);
 
   if (!student) {
     return <p role="alert" className="p-4 rounded-xl bg-amber-50 text-amber-800">Your Firebase student profile is not linked to this account. Contact staff.</p>;
@@ -53,6 +48,13 @@ export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => setIsEditOpen(true)}
+            className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+          >
+            <Pencil className="h-3.5 w-3.5 text-indigo-500" />
+            <span>{language === 'ta' ? 'சுயவிவரத்தைத் திருத்து' : 'Edit Profile'}</span>
+          </button>
           <button
             onClick={() => setShowIdCard(true)}
             className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors shadow-sm"
@@ -163,6 +165,9 @@ export const StudentProfileView: React.FC<StudentProfileViewProps> = ({
       {/* ID Card Modal */}
       {showIdCard && (
         <StudentIDCard student={student} onClose={() => setShowIdCard(false)} />
+      )}
+      {isEditOpen && (
+        <StudentProfileEditor student={student} onClose={() => setIsEditOpen(false)} />
       )}
     </div>
   );

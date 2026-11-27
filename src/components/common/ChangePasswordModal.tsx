@@ -14,7 +14,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
   onClose,
   isMandatory = false,
 }) => {
-  const { updatePassword, user } = useAuth();
+  const { updatePassword } = useAuth();
   const { t, language } = useLanguage();
 
   const [currentPassword, setCurrentPassword] = useState('');
@@ -35,6 +35,11 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
       return;
     }
 
+    if (!isMandatory && !currentPassword) {
+      setError(language === 'ta' ? 'உங்கள் தற்போதைய கடவுச்சொல்லை உள்ளிடவும்' : 'Enter your current password.');
+      return;
+    }
+
     if (newPassword !== confirmPassword) {
       setError(language === 'ta' ? 'புதிய கடவுச்சொற்கள் பொருந்தவில்லை' : 'New passwords do not match');
       return;
@@ -42,7 +47,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
 
     setLoading(true);
     try {
-      await updatePassword(newPassword);
+      await updatePassword(newPassword, isMandatory ? undefined : currentPassword);
       setSuccess(true);
       setTimeout(() => {
         setSuccess(false);
@@ -112,6 +117,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
               <div className="relative">
                 <input
                   type="password"
+                  required
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
                   placeholder="••••••••"

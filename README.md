@@ -32,7 +32,9 @@ The authenticated app loads the user's permitted Firestore collections. Create, 
 
 ## Cloudinary uploads
 
-Create an unsigned upload preset in Cloudinary and configure `VITE_CLOUDINARY_CLOUD_NAME` and `VITE_CLOUDINARY_UPLOAD_PRESET`, or enter those values in Centre Settings. Restrict the preset to the expected file types, sizes, and upload folders. Never put a Cloudinary API secret in frontend environment variables. Uploads fail visibly if Cloudinary is missing or rejects a file; successful Cloudinary URLs and file metadata are recorded in Firestore.
+Create an unsigned upload preset in Cloudinary and configure `VITE_CLOUDINARY_CLOUD_NAME` and `VITE_CLOUDINARY_UPLOAD_PRESET` in the deployment environment. Restrict the preset to the expected file types, sizes, and upload folders. Never put a Cloudinary API secret in frontend environment variables. Uploads fail visibly if Cloudinary is missing or rejects a file; successful Cloudinary URLs and file metadata are recorded in Firestore.
+
+Admins, teachers, and students can update their profile details from **My Profile**. Profile photos upload to Cloudinary and their URLs are saved in Firestore. Student self-edits are limited to personal details; student IDs, classes, subjects, and batches remain staff-managed. Email changes require verification through Firebase Authentication. Deploy the updated `firestore.rules` before using profile editing.
 
 ## Validation
 

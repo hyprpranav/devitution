@@ -21,6 +21,7 @@ interface NavbarProps {
   onToggleSidebar: () => void;
   onOpenNotifications: () => void;
   onOpenChangePassword: () => void;
+  onOpenProfile: () => void;
   onOpenIdCard?: () => void;
 }
 
@@ -28,6 +29,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onToggleSidebar,
   onOpenNotifications,
   onOpenChangePassword,
+  onOpenProfile,
   onOpenIdCard,
 }) => {
   const { user, role, logout } = useAuth();
@@ -160,6 +162,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <span>{t('idCard')}</span>
                   </button>
                 )}
+
+                <button
+                  onClick={onOpenProfile}
+                  className="w-full px-4 py-2 text-left flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300"
+                >
+                  <UserIcon className="w-4 h-4 text-indigo-500" />
+                  <span>{t('profile')}</span>
+                </button>
 
                 <button
                   onClick={onOpenChangePassword}

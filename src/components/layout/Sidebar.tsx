@@ -13,7 +13,6 @@ import {
   Award,
   Sparkles,
   Bot,
-  Settings,
   User,
   GraduationCap,
   ClipboardList,
@@ -32,8 +31,7 @@ export type ActiveTab =
   | 'evaluate'
   | 'results'
   | 'aiAssistant'
-  | 'profile'
-  | 'settings';
+  | 'profile';
 
 interface SidebarProps {
   activeTab: ActiveTab;
@@ -73,7 +71,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: 'aiExtractor', labelKey: 'aiExtractor', labelFallback: 'AI Question Scanner', labelTa: 'AI வினா ஸ்கேனர்', icon: Sparkles, badge: 'AI' },
         { id: 'assignments', labelKey: 'assignments', labelFallback: 'Assignments', labelTa: 'ஒப்படைப்புகள்', icon: CheckSquare },
         { id: 'results', labelKey: 'results', labelFallback: 'Results & Analytics', labelTa: 'தேர்வு முடிவுகள்', icon: Award },
-        { id: 'settings', labelKey: 'settings', labelFallback: 'Centre Settings', labelTa: 'மைய அமைப்புகள்', icon: Settings },
+        { id: 'profile', labelKey: 'profile', labelFallback: 'My Profile', labelTa: 'என் சுயவிவரம்', icon: User },
       ];
     }
 
@@ -89,6 +87,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         { id: 'evaluate', labelKey: 'evaluate', labelFallback: 'Evaluate Submissions', labelTa: 'மதிப்பீடு செய்க', icon: ClipboardList, badge: 'New' },
         { id: 'assignments', labelKey: 'assignments', labelFallback: 'Assignments', labelTa: 'ஒப்படைப்புகள்', icon: CheckSquare },
         { id: 'results', labelKey: 'results', labelFallback: 'Student Performance', labelTa: 'செயல்திறன்', icon: Award },
+        { id: 'profile', labelKey: 'profile', labelFallback: 'My Profile', labelTa: 'என் சுயவிவரம்', icon: User },
       ];
     }
 

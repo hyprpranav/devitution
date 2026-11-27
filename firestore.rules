@@ -61,11 +61,32 @@ service cloud.firestore {
         request.resource.data.role == 'admin' &&
         request.resource.data.isPermanent == true &&
         request.resource.data.email == 'devitution7@gmail.com' &&
-        request.resource.data.isActive == true
+        request.resource.data.isActive == true &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name',
+          'phone',
+          'photoUrl',
+          'email',
+          'mustChangePassword'
+        ])
       ) || (
         isOwner(userId) &&
         request.resource.data.role == resource.data.role &&
-        request.resource.data.isPermanent == resource.data.isPermanent
+        request.resource.data.isPermanent == resource.data.isPermanent &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name',
+          'phone',
+          'photoUrl',
+          'email',
+          'mustChangePassword'
+        ]) &&
+        (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['email']) ||
+          (
+            request.auth.token.email_verified == true &&
+            request.resource.data.email == request.auth.token.email
+          )
+        )
       );
       allow delete: if isAdmin() &&
         resource.data.isPermanent != true &&
@@ -76,13 +97,55 @@ service cloud.firestore {
     match /students/{studentId} {
       allow read: if isAdmin() || isTeacher() ||
         (isStudent() && getUserData().studentId == resource.data.studentId);
-      allow write: if isTeacher() || isAdmin();
+      allow create, delete: if isTeacher() || isAdmin();
+      allow update: if isTeacher() || isAdmin() || (
+        isStudent() &&
+        getUserData().studentId == resource.data.studentId &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name',
+          'photo',
+          'dob',
+          'gender',
+          'parentName',
+          'parentContact',
+          'studentContact',
+          'email',
+          'residentialAddress',
+          'schoolName',
+          'additionalInfo'
+        ]) &&
+        (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['email']) ||
+          (
+            request.auth.token.email_verified == true &&
+            request.resource.data.email == request.auth.token.email
+          )
+        )
+      );
     }
 
     // 3. Teachers profile collection
     match /teachers/{teacherId} {
       allow read: if isAuthenticated();
-      allow write: if isAdmin();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        isTeacher() &&
+        getUserData().role == 'teacher' &&
+        getUserData().profileId == teacherId &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name',
+          'phone',
+          'photo',
+          'email'
+        ]) &&
+        (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['email']) ||
+          (
+            request.auth.token.email_verified == true &&
+            request.resource.data.email == request.auth.token.email
+          )
+        )
+      );
     }
 
     // 4. Subjects, Chapters & Curriculum

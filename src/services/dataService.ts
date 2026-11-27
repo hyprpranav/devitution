@@ -20,7 +20,7 @@ import {
 import { FirebaseDataStore } from './firebaseDataStore';
 import { FirebaseFunctionsService } from './firebaseFunctions';
 import { CloudinaryService } from './cloudinary';
-import { collection, doc, FieldPath, setDoc, updateDoc } from 'firebase/firestore';
+import { collection, doc, FieldPath, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import { auth, db } from './firebase';
 
 export interface CentreSettings {
@@ -35,6 +35,16 @@ export interface CentreSettings {
   cloudinaryCloudName?: string;
   cloudinaryUploadPreset?: string;
 }
+
+export type OwnProfileUpdate = {
+  name: string;
+  phone: string;
+  photoUrl: string;
+  student?: Pick<
+    StudentProfile,
+    'dob' | 'gender' | 'parentName' | 'parentContact' | 'residentialAddress' | 'schoolName' | 'additionalInfo'
+  >;
+};
 
 const DEFAULT_SETTINGS: CentreSettings = {
   centreName: '',
@@ -523,6 +533,87 @@ export const DataService = {
     ...DEFAULT_SETTINGS,
     ...(getStorageItem<Partial<CentreSettings> | undefined>(STORAGE_KEYS.SETTINGS, DEFAULT_SETTINGS) || {}),
   }),
+  updateOwnProfile: async (user: User, updates: OwnProfileUpdate): Promise<void> => {
+    const uid = auth.currentUser?.uid;
+    if (!uid || uid !== user.id) throw new Error('You can only update your signed-in profile.');
+    const name = updates.name.trim();
+    const phone = updates.phone.trim();
+    if (!name) throw new Error('Enter your name before saving your profile.');
+    if (user.role === 'student' && !updates.student) {
+      throw new Error('Student profile details are required for this update.');
+    }
+
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'users', uid), {
+      name,
+      phone,
+      photoUrl: updates.photoUrl,
+    });
+
+    let updatedStudent: StudentProfile | undefined;
+    let updatedTeacher: TeacherProfile | undefined;
+    if (user.role === 'student') {
+      const student = DataService.getStudents().find(
+        (record) => record.id === user.profileId || record.studentId === user.studentId
+      );
+      if (!student) throw new Error('Your Firebase student profile is not linked to this account.');
+      updatedStudent = {
+        ...student,
+        ...updates.student,
+        name,
+        photo: updates.photoUrl,
+        studentContact: phone,
+      };
+      batch.update(doc(db, 'students', student.id), {
+        name: updatedStudent.name,
+        photo: updatedStudent.photo,
+        studentContact: updatedStudent.studentContact,
+        dob: updatedStudent.dob,
+        gender: updatedStudent.gender,
+        parentName: updatedStudent.parentName,
+        parentContact: updatedStudent.parentContact,
+        residentialAddress: updatedStudent.residentialAddress,
+        schoolName: updatedStudent.schoolName,
+        additionalInfo: updatedStudent.additionalInfo ?? '',
+      });
+    } else if (user.role === 'teacher') {
+      const teacher = DataService.getTeachers().find(
+        (record) => record.id === user.profileId || record.teacherId === user.teacherId
+      );
+      if (!teacher) throw new Error('Your Firebase teacher profile is not linked to this account.');
+      updatedTeacher = { ...teacher, name, phone, photo: updates.photoUrl };
+      batch.update(doc(db, 'teachers', teacher.id), {
+        name: updatedTeacher.name,
+        phone: updatedTeacher.phone,
+        photo: updatedTeacher.photo,
+      });
+    }
+
+    await batch.commit();
+
+    const users = DataService.getUsers();
+    const updatedUser: User = { ...user, name, phone, photoUrl: updates.photoUrl };
+    FirebaseDataStore.replaceCache(
+      STORAGE_KEYS.USERS,
+      users.some((record) => record.id === uid)
+        ? users.map((record) => record.id === uid ? updatedUser : record)
+        : [...users, updatedUser]
+    );
+    if (updatedStudent) {
+      const studentToCache = updatedStudent;
+      FirebaseDataStore.replaceCache(
+        STORAGE_KEYS.STUDENTS,
+        DataService.getStudents().map((record) => record.id === studentToCache.id ? studentToCache : record)
+      );
+    }
+    if (updatedTeacher) {
+      const teacherToCache = updatedTeacher;
+      FirebaseDataStore.replaceCache(
+        STORAGE_KEYS.TEACHERS,
+        DataService.getTeachers().map((record) => record.id === teacherToCache.id ? teacherToCache : record)
+      );
+    }
+  },
   saveSettings: async (settings: CentreSettings): Promise<void> => {
     await setStorageItem(STORAGE_KEYS.SETTINGS, settings);
     CloudinaryService.saveConfig({

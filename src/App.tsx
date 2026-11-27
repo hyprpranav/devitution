@@ -9,6 +9,7 @@ import { ChangePasswordModal } from './components/common/ChangePasswordModal';
 import { NotificationDrawer } from './components/common/NotificationDrawer';
 import { StudentIDCard } from './components/common/StudentIDCard';
 import { StudentQRVerificationModal } from './components/common/StudentQRVerificationModal';
+import { AccountProfileView } from './components/common/AccountProfileView';
 import { DataService } from './services/dataService';
 import { StudentProfile, Question } from './types';
 import { AdminDashboard } from './components/admin/AdminDashboard';
@@ -16,7 +17,6 @@ import { StudentManager } from './components/admin/StudentManager';
 import { TeacherManager } from './components/admin/TeacherManager';
 import { AttendanceManager } from './components/admin/AttendanceManager';
 import { SubjectManager } from './components/admin/SubjectManager';
-import { CentreSettingsView } from './components/admin/CentreSettingsView';
 
 // Teacher Components
 import { TeacherDashboard } from './components/teacher/TeacherDashboard';
@@ -135,8 +135,8 @@ const MainApp: React.FC = () => {
           return <AssignmentManager />;
         case 'results':
           return <SubmissionEvaluator />;
-        case 'settings':
-          return <CentreSettingsView />;
+        case 'profile':
+          return <AccountProfileView onOpenChangePassword={() => setIsChangePasswordOpen(true)} />;
         default:
           return <AdminDashboard onNavigate={handleNavigate} onOpenAddStudent={() => {}} onOpenAddTeacher={() => {}} />;
       }
@@ -169,6 +169,8 @@ const MainApp: React.FC = () => {
           return <SubmissionEvaluator />;
         case 'assignments':
           return <AssignmentManager />;
+        case 'profile':
+          return <AccountProfileView onOpenChangePassword={() => setIsChangePasswordOpen(true)} />;
         default:
           return <TeacherDashboard onNavigate={handleNavigate} />;
       }
@@ -218,6 +220,7 @@ const MainApp: React.FC = () => {
         onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
         onOpenNotifications={() => setIsNotificationOpen(true)}
         onOpenChangePassword={() => setIsChangePasswordOpen(true)}
+        onOpenProfile={() => handleNavigate('profile')}
         onOpenIdCard={role === 'student' ? () => setIsIdCardOpen(true) : undefined}
       />
 

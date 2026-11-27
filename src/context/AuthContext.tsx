@@ -1,14 +1,18 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   onAuthStateChanged,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
   sendEmailVerification,
   signInWithEmailAndPassword,
   signOut,
   updatePassword as updateFirebasePassword,
+  verifyBeforeUpdateEmail,
+  type User as FirebaseAuthUser,
 } from 'firebase/auth';
-import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import type { User, UserRole } from '../types';
-import { DataService, PERMANENT_ROOT_ADMIN } from '../services/dataService';
+import { DataService, PERMANENT_ROOT_ADMIN, type OwnProfileUpdate } from '../services/dataService';
 import { auth, db } from '../services/firebase';
 
 interface AuthContextType {
@@ -18,7 +22,9 @@ interface AuthContextType {
   isReady: boolean;
   login: (email: string, password?: string) => Promise<{ success: boolean; message?: string }>;
   logout: () => Promise<void>;
-  updatePassword: (newPassword: string) => Promise<boolean>;
+  updatePassword: (newPassword: string, currentPassword?: string) => Promise<boolean>;
+  updateOwnProfile: (updates: OwnProfileUpdate) => Promise<void>;
+  requestEmailChange: (email: string) => Promise<void>;
   mustChangePassword: boolean;
 }
 
@@ -71,6 +77,27 @@ const createUserProfile = (uid: string, data: Record<string, unknown>): User => 
   };
 };
 
+const syncVerifiedEmail = async (
+  firebaseUser: FirebaseAuthUser,
+  data: Record<string, unknown>
+): Promise<Record<string, unknown>> => {
+  const email = firebaseUser.email?.trim().toLowerCase();
+  const storedEmail = typeof data.email === 'string' ? data.email.trim().toLowerCase() : '';
+  if (!firebaseUser.emailVerified || !email || storedEmail === email) return data;
+
+  await firebaseUser.getIdToken(true);
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'users', firebaseUser.uid), { email });
+  const profileId = typeof data.profileId === 'string' ? data.profileId : '';
+  if (profileId && data.role === 'student') {
+    batch.update(doc(db, 'students', profileId), { email });
+  } else if (profileId && data.role === 'teacher') {
+    batch.update(doc(db, 'teachers', profileId), { email });
+  }
+  await batch.commit();
+  return { ...data, email };
+};
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isReady, setIsReady] = useState(false);
@@ -115,7 +142,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
-      const profile = createUserProfile(firebaseUser.uid, profileSnapshot.data());
+      let profileData = profileSnapshot.data();
+      let profile = createUserProfile(firebaseUser.uid, profileData);
       if (profile.isActive === false) {
         await signOut(auth);
         setUser(null);
@@ -123,6 +151,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
+      profileData = await syncVerifiedEmail(firebaseUser, profileData);
+      profile = createUserProfile(firebaseUser.uid, profileData);
       await DataService.initializeFromFirebase(profile.role, firebaseUser.uid, profile.studentId);
       setUser(profile);
       setIsReady(true);
@@ -178,12 +208,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
       }
 
-      const profile = createUserProfile(credential.user.uid, profileSnapshot.data());
+      let profileData = profileSnapshot.data();
+      let profile = createUserProfile(credential.user.uid, profileData);
       if (!profile.isActive) {
         await signOut(auth);
         return { success: false, message: 'This account has been deactivated. Contact the tuition administration.' };
       }
 
+      profileData = await syncVerifiedEmail(credential.user, profileData);
+      profile = createUserProfile(credential.user.uid, profileData);
       await DataService.initializeFromFirebase(profile.role, credential.user.uid, profile.studentId);
       setUser(profile);
       await DataService.logActivity(profile.role, 'User Sign In', `${profile.name} (${profile.email})`);
@@ -202,15 +235,44 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null);
   };
 
-  const updatePassword = async (newPassword: string): Promise<boolean> => {
+  const updatePassword = async (newPassword: string, currentPassword?: string): Promise<boolean> => {
     const firebaseUser = auth.currentUser;
     if (!user || !firebaseUser) {
       throw new Error('Sign in with Firebase before changing this account password.');
+    }
+    if (currentPassword) {
+      if (!firebaseUser.email) throw new Error('This Firebase account does not have an email address for reauthentication.');
+      const credential = EmailAuthProvider.credential(firebaseUser.email, currentPassword);
+      await reauthenticateWithCredential(firebaseUser, credential);
     }
     await updateFirebasePassword(firebaseUser, newPassword);
     await updateDoc(doc(db, 'users', firebaseUser.uid), { mustChangePassword: false });
     setUser({ ...user, mustChangePassword: false });
     return true;
+  };
+
+  const updateOwnProfile = async (updates: OwnProfileUpdate): Promise<void> => {
+    if (!user) throw new Error('Sign in with Firebase before updating your profile.');
+    await DataService.updateOwnProfile(user, updates);
+    setUser({
+      ...user,
+      name: updates.name.trim(),
+      phone: updates.phone.trim(),
+      photoUrl: updates.photoUrl,
+    });
+  };
+
+  const requestEmailChange = async (email: string): Promise<void> => {
+    const firebaseUser = auth.currentUser;
+    const nextEmail = email.trim().toLowerCase();
+    if (!user || !firebaseUser) {
+      throw new Error('Sign in with Firebase before changing your email address.');
+    }
+    if (!nextEmail || !nextEmail.includes('@')) {
+      throw new Error('Enter a valid email address.');
+    }
+    if (nextEmail === firebaseUser.email?.toLowerCase()) return;
+    await verifyBeforeUpdateEmail(firebaseUser, nextEmail);
   };
 
   return (
@@ -223,6 +285,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         login,
         logout,
         updatePassword,
+        updateOwnProfile,
+        requestEmailChange,
         mustChangePassword: !!user?.mustChangePassword,
       }}
     >
