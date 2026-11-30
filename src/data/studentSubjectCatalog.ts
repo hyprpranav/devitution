@@ -71,22 +71,22 @@ const classSubjects = (
 
   if (board === 'CBSE') {
     if (classNumber <= 2) {
-      return ['English', 'Hindi / Second Language', 'Tamil / Other Language', 'Mathematics', 'Environmental Studies', 'Computer / ICT', 'Art Education', 'Health and Physical Education'];
+      return ['English', 'Hindi / Second Language', 'Tamil', 'Other Second Language', 'Mathematics', 'Environmental Studies', 'Computer / ICT', 'Art Education', 'Health and Physical Education'];
     }
     if (classNumber <= 5) {
-      return ['English', 'Hindi / Second Language', 'Tamil / Other Language', 'Mathematics', 'Environmental Studies', 'Science', 'Social Science', 'Computer / ICT', 'Art Education', 'Health and Physical Education'];
+      return ['English', 'Hindi / Second Language', 'Tamil', 'Other Second Language', 'Mathematics', 'Environmental Studies', 'Science', 'Social Science', 'Computer / ICT', 'Art Education', 'Health and Physical Education'];
     }
     if (classNumber <= 8) {
-      return ['English / Language 1', 'Hindi / Language 2', 'Additional Language', 'Mathematics', 'Science', 'Social Science', 'Computer / Skill Education', 'Art Education', 'Health and Physical Education', 'Work Education'];
+      return ['English / Language 1', 'Hindi / Language 2', 'Tamil', 'Additional Language', 'Mathematics', 'Science', 'Social Science', 'Computer / Skill Education', 'Art Education', 'Health and Physical Education', 'Work Education'];
     }
-    return ['English / Language 1', 'Hindi / Language 2', 'Additional Language / Skill Subject', 'Mathematics (Basic or Standard)', 'Science', 'Social Science', 'Computer / Skill Education', 'Art Education', 'Health and Physical Education'];
+    return ['English / Language 1', 'Hindi / Language 2', 'Tamil', 'Additional Language / Skill Subject', 'Mathematics (Basic or Standard)', 'Science', 'Social Science', 'Computer / Skill Education', 'Art Education', 'Health and Physical Education'];
   }
 
   if (board === 'ICSE') {
     if (classNumber <= 5) {
-      return ['English', 'Second Language (school-offered)', 'Mathematics', 'Environmental Studies', 'Computer Studies', 'Art Education', 'Physical Education'];
+      return ['English', 'Tamil', 'Second Language (school-offered)', 'Mathematics', 'Environmental Studies', 'Computer Studies', 'Art Education', 'Physical Education'];
     }
-    return ['English', 'Second Language (school-offered)', 'Mathematics', 'Science', 'History and Civics', 'Geography', 'Computer Studies', 'Art Education', 'Physical Education', 'Third Language / Skill Subject (school-offered)'];
+    return ['English', 'Tamil', 'Second Language (school-offered)', 'Mathematics', 'Science', 'History and Civics', 'Geography', 'Computer Studies', 'Art Education', 'Physical Education', 'Third Language / Skill Subject (school-offered)'];
   }
 
   if (classNumber <= 2) {

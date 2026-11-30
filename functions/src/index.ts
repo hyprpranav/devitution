@@ -24,6 +24,9 @@ const objectField = (value: unknown, name: string): Record<string, unknown> => {
   return value as Record<string, unknown>;
 };
 
+const definedFields = (value: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(value).filter(([, field]) => field !== undefined));
+
 const requireAdmin = async (request: CallableRequest): Promise<string> => {
   const uid = request.auth?.uid;
   const email = request.auth?.token.email;
@@ -156,7 +159,8 @@ export const submitRegistrationRequest = onCall(
 );
 
 export const provisionUserAccount = onCall(
-  { enforceAppCheck: true },
+  // This admin-only operation is protected by verified Firebase Auth in requireAdmin.
+  { enforceAppCheck: false },
   async (request) => {
     await requireAdmin(request);
     const data = objectField(request.data, 'account');
@@ -208,8 +212,19 @@ export const provisionUserAccount = onCall(
     };
     const batch = db.batch();
     batch.set(db.doc(`users/${user.uid}`), userData, { merge: true });
-    batch.set(db.doc(`students/${profileId}`), profile, { merge: true });
-    await batch.commit();
+    batch.set(db.doc(`students/${profileId}`), definedFields(profile), { merge: true });
+    try {
+      await batch.commit();
+    } catch (error) {
+      if (created) {
+        try {
+          await auth.deleteUser(user.uid);
+        } catch (cleanupError) {
+          console.error('Failed to clean up the newly created student account after a Firestore write failure.', cleanupError);
+        }
+      }
+      throw error;
+    }
 
     return { uid: user.uid, email, created };
   }

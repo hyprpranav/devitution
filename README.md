@@ -13,7 +13,7 @@ Devitution is a React, TypeScript, and Vite application. Firebase Authentication
 
 1. In Firebase project `devitution-c111a`, enable Email/Password Authentication and create the Firestore database.
 2. Create and verify the permanent administrator account in Firebase Authentication. The app creates its root administrator profile after that verified account signs in; passwords are never saved in Firestore.
-3. Configure Firebase App Check with reCAPTCHA v3. Add its site key as `VITE_FIREBASE_APPCHECK_SITE_KEY` before starting/building the web app. Callable Functions enforce App Check.
+3. Configure Firebase App Check with reCAPTCHA v3. Add its site key as `VITE_FIREBASE_APPCHECK_SITE_KEY` before starting/building the web app. Public registration and account-management Functions enforce App Check. Administrator student provisioning instead requires a verified Firebase account and administrator authorization in the Function.
 4. Deploy the Firestore rules and Cloud Functions from the project root:
 
    ```sh
