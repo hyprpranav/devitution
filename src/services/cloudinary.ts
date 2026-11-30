@@ -6,10 +6,16 @@ export interface CloudinaryConfig {
   apiKey?: string;
 }
 
+const DEFAULT_CLOUDINARY_CONFIG: CloudinaryConfig = {
+  cloudName: 'jykxlt2m',
+  uploadPreset: 'devitution_uploads',
+  apiKey: '',
+};
+
 const environmentConfig: CloudinaryConfig = {
-  cloudName: (import.meta as any).env?.VITE_CLOUDINARY_CLOUD_NAME || '',
-  uploadPreset: (import.meta as any).env?.VITE_CLOUDINARY_UPLOAD_PRESET || '',
-  apiKey: (import.meta as any).env?.VITE_CLOUDINARY_API_KEY || '',
+  cloudName: (import.meta as any).env?.VITE_CLOUDINARY_CLOUD_NAME || DEFAULT_CLOUDINARY_CONFIG.cloudName,
+  uploadPreset: (import.meta as any).env?.VITE_CLOUDINARY_UPLOAD_PRESET || DEFAULT_CLOUDINARY_CONFIG.uploadPreset,
+  apiKey: (import.meta as any).env?.VITE_CLOUDINARY_API_KEY || DEFAULT_CLOUDINARY_CONFIG.apiKey,
 };
 let activeConfig: CloudinaryConfig = { ...environmentConfig };
 

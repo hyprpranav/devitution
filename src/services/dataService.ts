@@ -47,12 +47,14 @@ export type OwnProfileUpdate = {
 };
 
 const DEFAULT_SETTINGS: CentreSettings = {
-  centreName: '',
-  centreTagline: '',
-  phone: '',
-  email: '',
-  address: '',
+  centreName: 'Devi Tuition',
+  centreTagline: 'Academy of Excellence',
+  phone: '9840000000',
+  email: 'devitution7@gmail.com',
+  address: 'Tamil Nadu, India',
   academicYear: `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`,
+  cloudinaryCloudName: 'jykxlt2m',
+  cloudinaryUploadPreset: 'devitution_uploads',
 };
 
 export const STORAGE_KEYS = {

@@ -54,22 +54,13 @@ const getCloudErrorMessage = (error: unknown): string => {
       ? error.code
       : '';
   const message = error instanceof Error ? error.message : '';
-  if (code === 'functions/permission-denied' || code === 'permission-denied') {
-    return message || 'Firebase denied this operation. Confirm that the signed-in account has administrator access.';
+  if (code === 'permission-denied' || code === 'firestore/permission-denied') {
+    return message || 'Firebase denied this operation. Confirm that you are signed in with an administrator account.';
   }
-  if (code === 'functions/unauthenticated') {
-    return 'Firebase rejected the request as unauthenticated. Sign in again with a verified administrator account; if it persists, check App Check configuration and deployed Cloud Functions.';
+  if (code === 'unauthenticated' || code === 'firestore/unauthenticated') {
+    return 'Your session has expired. Please sign in again as administrator.';
   }
-  if (code === 'functions/failed-precondition') {
-    return message || 'Firebase rejected the request. Check the Cloud Function and App Check configuration.';
-  }
-  if (code === 'functions/internal') {
-    return `The Firebase Cloud Function failed internally${message ? `: ${message}` : '.'} Check the deployed function logs.`;
-  }
-  if (code.startsWith('functions/')) {
-    return `Firebase Cloud Function error (${code}): ${message || 'No additional details were returned.'}`;
-  }
-  return message || 'Firebase student sync failed.';
+  return message || 'Firebase student sync failed. Check your network connection.';
 };
 
 export const StudentManager: React.FC<StudentManagerProps> = () => {

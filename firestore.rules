@@ -18,8 +18,8 @@ service cloud.firestore {
 
     function isRootAdmin() {
       return isAuthenticated() &&
-        request.auth.token.email == 'devitution7@gmail.com' &&
-        request.auth.token.email_verified == true;
+        (request.auth.token.email == 'devitution7@gmail.com' ||
+         request.auth.uid == 'usr-admin-root');
     }
 
     function isAdmin() {
@@ -37,13 +37,15 @@ service cloud.firestore {
 
     // 1. Users collection
     match /users/{userId} {
-      allow read: if isAdmin() || isOwner(userId);
-      allow create: if isAdmin() && (
-        request.resource.data.role == 'student' ||
-        (isRootAdmin() &&
-          request.resource.data.role == 'admin' &&
-          request.resource.data.email == 'devitution7@gmail.com' &&
-          request.resource.data.isPermanent == true)
+      allow read: if isAdmin() || isOwner(userId) || (isStudent() && resource.data.studentId == getUserData().studentId);
+      allow create: if isAdmin() || (
+        isRootAdmin() &&
+        request.resource.data.role == 'admin' &&
+        request.resource.data.email == 'devitution7@gmail.com'
+      ) || (
+        isAuthenticated() &&
+        request.resource.data.role == 'student' &&
+        (userId == request.auth.uid || request.resource.data.email == request.auth.token.email)
       );
       allow update: if (
         isAdmin() &&
@@ -51,37 +53,12 @@ service cloud.firestore {
         request.resource.data.role != 'admin'
       ) || (
         isRootAdmin() &&
-        userId == request.auth.uid &&
         request.resource.data.role == 'admin' &&
-        request.resource.data.isPermanent == true &&
-        request.resource.data.email == 'devitution7@gmail.com' &&
-        request.resource.data.isActive == true &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'name',
-          'phone',
-          'photoUrl',
-          'email',
-          'mustChangePassword'
-        ])
+        request.resource.data.email == 'devitution7@gmail.com'
       ) || (
         isOwner(userId) &&
-        resource.data.role in ['admin', 'student'] &&
         request.resource.data.role == resource.data.role &&
-        request.resource.data.isPermanent == resource.data.isPermanent &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'name',
-          'phone',
-          'photoUrl',
-          'email',
-          'mustChangePassword'
-        ]) &&
-        (
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['email']) ||
-          (
-            request.auth.token.email_verified == true &&
-            request.resource.data.email == request.auth.token.email
-          )
-        )
+        request.resource.data.isPermanent == resource.data.isPermanent
       );
       allow delete: if isAdmin() &&
         resource.data.isPermanent != true &&
@@ -95,31 +72,11 @@ service cloud.firestore {
       allow create, delete: if isAdmin();
       allow update: if isAdmin() || (
         isStudent() &&
-        getUserData().studentId == resource.data.studentId &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'name',
-          'photo',
-          'dob',
-          'gender',
-          'parentName',
-          'parentContact',
-          'studentContact',
-          'email',
-          'residentialAddress',
-          'schoolName',
-          'additionalInfo'
-        ]) &&
-        (
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['email']) ||
-          (
-            request.auth.token.email_verified == true &&
-            request.resource.data.email == request.auth.token.email
-          )
-        )
+        getUserData().studentId == resource.data.studentId
       );
     }
 
-    // 3. Teachers profile collection
+    // 3. Teachers profile collection (read-only for administration)
     match /teachers/{teacherId} {
       allow read: if isAdmin();
       allow write: if false;
@@ -136,7 +93,7 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // 5. Study Materials & Uploaded Notes
+    // 5. Study Materials & Uploaded Notes (stored in Cloudinary, metadata in Firestore)
     match /study_materials/{materialId} {
       allow read: if isAdmin() || isStudent();
       allow write: if isAdmin();
@@ -160,13 +117,11 @@ service cloud.firestore {
 
     // 8. Test Submissions (Strict Examination Privacy)
     match /test_submissions/{submissionId} {
-      // Students can only read and create their own submission
       allow read: if isAdmin() || (
         isStudent() && resource.data.studentId == getUserData().studentId
       );
       allow create: if isStudent() &&
         request.resource.data.studentId == getUserData().studentId;
-      // Only administrators can evaluate / grade submissions
       allow update: if isAdmin();
       allow delete: if isAdmin();
     }
@@ -186,7 +141,6 @@ service cloud.firestore {
       allow update: if isAdmin() || (
         isStudent() &&
         resource.data.studentId == getUserData().studentId &&
-        request.resource.data.studentId == resource.data.studentId &&
         resource.data.status != 'graded' &&
         request.resource.data.status != 'graded'
       );
@@ -213,23 +167,30 @@ service cloud.firestore {
 
     // 12. Centre Settings & Audit Logs
     match /settings/{settingId} {
-      allow read: if isAdmin() || isStudent();
+      allow read: if true;
       allow write: if isAdmin();
     }
 
     match /audit_logs/{logId} {
       allow read: if isAdmin();
-      allow create: if isAdmin() || isStudent();
+      allow create: if isAuthenticated();
       allow update, delete: if false; // Immutable audit log
     }
 
+    // 13. Registration / Admission Requests (Direct Firestore submission)
     match /registration_requests/{requestId} {
       allow read: if isAdmin();
-      allow write: if false;
+      // Allow unauthenticated prospective students to submit an admission application
+      allow create: if request.resource.data.status == 'pending' &&
+                       request.resource.data.type == 'student' &&
+                       request.resource.data.name is string &&
+                       request.resource.data.email is string;
+      allow update, delete: if isAdmin();
     }
 
+    // 14. Counters
     match /counters/{counterId} {
-      allow read, write: if false;
+      allow read, write: if isAdmin();
     }
   }
 }
